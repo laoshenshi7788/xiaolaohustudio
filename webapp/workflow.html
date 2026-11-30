@@ -1,0 +1,420 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1.0" />
+<title>工作流 · 小老虎studio</title>
+<link rel="icon" href="./logo-64.png" />
+<link rel="stylesheet" href="./style.css" />
+<style>
+  html, body { height: 100%; margin: 0; }
+  body {
+    background: var(--bg); color: var(--text); overflow-y: auto;
+    font-family: -apple-system, "Segoe UI", "Microsoft YaHei", sans-serif; font-size: 13px;
+  }
+  .wrap { padding: 14px; max-width: 720px; margin: 0 auto; }
+  .head { display: flex; align-items: center; gap: 8px; margin-bottom: 10px; }
+  .head b { font-size: 13px; color: var(--gold); }
+  .head span { font-size: 11px; color: var(--dim); margin-left: auto; }
+  .intro { font-size: 11.5px; color: var(--dim); line-height: 1.85; margin-bottom: 12px; }
+
+  .idea-box { display: flex; gap: 8px; margin-bottom: 14px; }
+  .idea-box textarea {
+    flex: 1; background: #14141a; color: var(--text); border: 1px solid var(--line);
+    border-radius: 9px; padding: 9px 11px; font-size: 12.5px; resize: none;
+    min-height: 42px; max-height: 120px; font-family: inherit; outline: none;
+  }
+  .idea-box textarea:focus { border-color: rgba(216,169,95,.5); }
+  .idea-box button {
+    background: linear-gradient(150deg, var(--gold), var(--gold-dim)); color: #17130c;
+    border: 0; border-radius: 9px; padding: 0 16px; font-weight: 700; font-size: 12.5px;
+    cursor: pointer; white-space: nowrap;
+  }
+  .idea-box button:disabled { opacity: .45; cursor: default; }
+
+  .modes { display: flex; align-items: center; gap: 6px; margin: -6px 0 14px; flex-wrap: wrap; }
+  .modes button {
+    background: #14141a; border: 1px solid var(--line); color: var(--muted);
+    border-radius: 999px; padding: 4px 13px; font-size: 11.5px; cursor: pointer;
+  }
+  .modes button:hover { color: var(--text); border-color: var(--line-2); }
+  .modes button.on { background: rgba(216,169,95,.14); border-color: rgba(216,169,95,.5); color: var(--gold); }
+  .modes span { font-size: 11px; color: var(--dim); margin-left: 4px; }
+
+  .step {
+    border: 1px solid var(--line); border-radius: 10px; background: #0e0e13;
+    margin-bottom: 8px; overflow: hidden; transition: border-color .18s;
+  }
+  .step.run { border-color: rgba(216,169,95,.45); }
+  .step.done { border-color: rgba(120,180,120,.28); }
+  .step.fb { border-color: rgba(216,169,95,.2); }
+  .step-h {
+    display: flex; align-items: center; gap: 8px; padding: 9px 12px;
+    font-size: 12px; color: var(--muted); cursor: default;
+  }
+  .step-n {
+    width: 18px; height: 18px; border-radius: 50%; background: #1c1c24; color: var(--dim);
+    display: grid; place-items: center; font-size: 10px; flex: 0 0 auto;
+  }
+  .step.run .step-n { background: rgba(216,169,95,.2); color: var(--gold); }
+  .step.done .step-n { background: rgba(120,180,120,.16); color: #8fce8f; }
+  .tag-via { font-size: 10px; margin-left: auto; color: var(--dim); }
+  .tag-via.model { color: var(--gold); }
+  .tag-via.fallback { color: #c9a227; }
+  .step-b { padding: 0 12px 10px 38px; font-size: 12px; color: var(--text); line-height: 1.8; word-break: break-word; }
+  .step-b:empty { display: none; }
+  .chip {
+    display: inline-block; background: #191920; border: 1px solid var(--line);
+    border-radius: 6px; padding: 1px 7px; margin: 2px 3px 2px 0; font-size: 11px;
+    color: var(--muted); font-family: ui-monospace, monospace;
+  }
+  .kv { color: var(--muted); font-size: 11.5px; }
+  .kv i { color: var(--dim); font-style: normal; }
+
+  .out {
+    margin-top: 14px; border: 1px solid rgba(216,169,95,.3); border-radius: 10px;
+    background: rgba(216,169,95,.04); padding: 11px 13px;
+  }
+  .out h4 { font-size: 11.5px; color: var(--gold); margin-bottom: 7px; display: flex; gap: 8px; align-items: center; }
+  .out pre {
+    font-family: ui-monospace, Consolas, monospace; font-size: 11.5px; line-height: 1.8;
+    white-space: pre-wrap; word-break: break-word; margin: 0 0 8px; color: var(--text);
+  }
+  .out .neg { color: #b98f8f; }
+  .out .btns { display: flex; gap: 8px; margin-top: 4px; }
+  .out button {
+    background: #1a1a21; border: 1px solid var(--line-2); color: var(--muted);
+    border-radius: 7px; padding: 5px 11px; font-size: 11.5px; cursor: pointer;
+  }
+  .out button.pri { background: linear-gradient(150deg, var(--gold), var(--gold-dim)); color: #17130c; border: 0; font-weight: 700; }
+  .out button:hover { color: var(--text); }
+  .toast {
+    position: fixed; left: 50%; bottom: 20px; transform: translateX(-50%);
+    background: #1c1c24; border: 1px solid var(--line-2); color: var(--text);
+    font-size: 12px; padding: 7px 13px; border-radius: 8px; z-index: 60;
+  }
+  .toast[hidden] { display: none; }
+</style>
+<script src="./js/shim-base.js"></script>
+<script src="./js/lib-bundle.js"></script>
+</head>
+<body>
+<style id="siteNavStyle">
+  .site-nav {
+    position: relative; z-index: 30; flex: 0 0 auto;
+    display: flex; align-items: center; gap: 2px;
+    height: 42px; padding: 0 12px;
+    overflow-x: auto; overflow-y: hidden; white-space: nowrap;
+    background: rgba(9,9,12,.94); border-bottom: 1px solid var(--line);
+    scrollbar-width: thin; scrollbar-color: var(--line-2) transparent;
+  }
+  .site-nav::-webkit-scrollbar { height: 4px; }
+  .site-nav::-webkit-scrollbar-thumb { background: var(--line-2); border-radius: 4px; }
+  .site-nav::-webkit-scrollbar-track { background: transparent; }
+  .site-nav .sn-brand {
+    flex: 0 0 auto; display: inline-flex; align-items: center; gap: 7px;
+    margin-right: 10px; padding-right: 12px; border-right: 1px solid var(--line);
+    color: var(--gold); font: 600 13px/1 "Songti SC", Georgia, serif;
+    letter-spacing: .5px; text-decoration: none;
+  }
+  .site-nav .sn-brand img { width: 20px; height: 20px; border-radius: 5px; object-fit: cover; }
+  .site-nav a.sn-link {
+    flex: 0 0 auto; color: var(--muted); text-decoration: none;
+    font-size: 12.5px; line-height: 1.4; padding: 5px 9px; border-radius: 8px;
+  }
+  .site-nav a.sn-link:hover { color: var(--text); background: var(--panel-2); }
+  .site-nav a.sn-link.on { color: var(--gold); background: var(--gold-soft); }
+  .site-nav a.sn-plaza { color: var(--gold-dim); }
+  body.embedded .site-nav, html.embedded .site-nav, .site-nav[hidden] { display: none !important; }
+</style>
+<nav class="site-nav" id="siteNav" aria-label="站点导航">
+  <a class="sn-brand" href="./index.html"><img src="./logo-64.png" alt="" />小老虎studio</a>
+  <a class="sn-link" data-nav="/" href="./index.html">出图台</a>
+  <a class="sn-link" data-nav="/artists" href="./artists.html">画师库</a>
+  <a class="sn-link" data-nav="/inspire" href="./inspire.html">灵感</a>
+  <a class="sn-link" data-nav="/recipes" href="./recipes.html">配方</a>
+  <a class="sn-link" data-nav="/vocab" href="./vocab.html">词库</a>
+  <a class="sn-link" data-nav="/gallery" href="./gallery.html">图库</a>
+  <a class="sn-link sn-plaza" href="https://xiaolaohustudio.cc.cd" target="_blank" rel="noopener">广场</a>
+  <a class="sn-link" data-nav="/inspect" href="./inspect.html">逆向</a>
+  <a class="sn-link" data-nav="/agent" href="./agent.html">助手</a>
+  <a class="sn-link" data-nav="/backends" href="./backends.html">出图后端</a>
+  <a class="sn-link" data-nav="/stats" href="./stats.html">统计</a>
+  <a class="sn-link" data-nav="/about" href="./about.html">关于</a>
+</nav>
+<script>
+(function () {
+  var nav = document.getElementById('siteNav');
+  if (!nav) return;
+  if (new URLSearchParams(location.search).has('embed')) {
+    nav.hidden = true;
+    document.documentElement.classList.add('embedded');
+    document.body.classList.add('embedded');
+  }
+  var path = location.pathname.replace(/\/+$/, '') || '/';
+  var links = nav.querySelectorAll('a.sn-link[data-nav]');
+  for (var i = 0; i < links.length; i++) {
+    var hit = links[i].getAttribute('data-nav') === path;
+    links[i].classList.toggle('on', hit);
+    if (hit) links[i].setAttribute('aria-current', 'page');
+    else links[i].removeAttribute('aria-current');
+  }
+})();
+</script>
+<div class="wrap">
+  <div class="head">
+    <b>提示词工作流</b>
+    <span>固定 5 步 · 每步只做一件事</span>
+  </div>
+  <div class="intro">
+    不靠模型自由发挥。把「一句话」拆成选配方 → 抽主体 → 定镜头 → 配负面 → 拼接，每步只输出一小段结果，程序校验后往下传。模型不行的时候用规则兜底，流程照样走完。
+  </div>
+
+  <div class="idea-box">
+    <textarea id="idea" rows="2" placeholder="比如：雨夜古寺里的女剑客，回头看的瞬间，湿透的长发"></textarea>
+    <button id="btnRun" type="button">开始</button>
+  </div>
+
+  <div class="modes">
+    <button type="button" data-mode="strict" class="on">遵循</button>
+    <button type="button" data-mode="expand">发散</button>
+    <button type="button" data-mode="simple">简洁</button>
+    <span id="modeHint">贴着你的描述来，不额外加戏</span>
+  </div>
+
+  <div id="steps"></div>
+  <div id="out"></div>
+</div>
+<div class="toast" id="toast" hidden></div>
+
+<script>
+(function () {
+  'use strict';
+  var $ = function (s) { return document.querySelector(s); };
+  var STEPS = [
+    { key: 'pick_recipe', label: '选画风配方' },
+    { key: 'extract_subject', label: '抽主体 tag' },
+    { key: 'fill_details', label: '定镜头 / 光线 / 构图' },
+    { key: 'negatives', label: '配负面词' },
+    { key: 'assemble', label: '拼接成提示词' }
+  ];
+  var state = { recipe: null, tags: [], camera: '', lighting: '', composition: '', negative: [], prompt: '', neg: '' };
+  var mode = 'strict';
+  var MODE_HINTS = {
+    strict: '贴着你的描述来，不额外加戏',
+    expand: '在你说的基础上补氛围、环境、情绪',
+    simple: '只留最核心的主体，越少越好'
+  };
+  var MODE_TAGS = { strict: '5-8 个', expand: '10-18 个', simple: '4-6 个' };
+
+  document.querySelectorAll('.modes button').forEach(function (b) {
+    b.addEventListener('click', function () {
+      mode = b.dataset.mode;
+      document.querySelectorAll('.modes button').forEach(function (x) { x.classList.toggle('on', x === b); });
+      $('#modeHint').textContent = MODE_HINTS[mode] || '';
+    });
+  });
+
+  function toast(m) {
+    var t = $('#toast');
+    t.textContent = m; t.hidden = false;
+    clearTimeout(toast._t);
+    toast._t = setTimeout(function () { t.hidden = true; }, 1800);
+  }
+
+  function buildUI() {
+    $('#steps').innerHTML = STEPS.map(function (s, i) {
+      return '<div class="step" id="st-' + s.key + '">' +
+        '<div class="step-h"><span class="step-n">' + (i + 1) + '</span>' +
+        '<span>' + s.label + '</span><span class="tag-via" id="via-' + s.key + '"></span></div>' +
+        '<div class="step-b" id="body-' + s.key + '"></div></div>';
+    }).join('');
+  }
+
+  function mark(key, cls, via) {
+    var el = $('#st-' + key);
+    if (!el) return;
+    el.classList.remove('run', 'done', 'fb');
+    if (cls) el.classList.add(cls);
+    var v = $('#via-' + key);
+    if (via) {
+      v.textContent = via === 'model' ? '模型' : '规则兜底';
+      v.className = 'tag-via ' + via;
+    } else v.textContent = '';
+  }
+  function body(key, html) { $('#body-' + key).innerHTML = html || ''; }
+
+  async function callStep(payload) {
+    var r = await fetch('/api/workflow/step', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify(payload)
+    });
+    var d = await r.json().catch(function () { return {}; });
+    if (!r.ok || d.ok === false) throw new Error(d.message || ('HTTP ' + r.status));
+    return d;
+  }
+
+  async function run() {
+    var idea = $('#idea').value.trim();
+    if (!idea) return toast('先写一句画面描述');
+    var btn = $('#btnRun');
+    btn.disabled = true;
+    $('#out').innerHTML = '';
+    buildUI();
+    state = { recipe: null, tags: [], camera: '', lighting: '', composition: '', negative: [], prompt: '', neg: '' };
+
+    try {
+      // 1 选配方
+      mark('pick_recipe', 'run');
+      var r1 = await callStep({ step: 'pick_recipe', idea: idea });
+      state.recipe = { id: r1.recipe_id, name: r1.name, category: r1.category };
+      mark('pick_recipe', r1.via === 'model' ? 'done' : 'fb', r1.via);
+      body('pick_recipe', '<span class="kv"><i>配方</i> ' + esc(r1.name || '—') +
+        ' · <i>分类</i> ' + esc(r1.category || '—') +
+        (r1.why ? ' · <i>理由</i> ' + esc(r1.why) : '') + '</span>');
+
+      // 2 抽主体
+      mark('extract_subject', 'run');
+      var r2 = await callStep({ step: 'extract_subject', idea: idea, mode: mode });
+      state.tags = r2.tags || [];
+      mark('extract_subject', r2.via === 'model' ? 'done' : 'fb', r2.via);
+      var candCount = (r2.candidates || []).length;
+      body('extract_subject',
+        state.tags.map(function (t) { return '<span class="chip">' + esc(t) + '</span>'; }).join('') +
+        (candCount ? '<div class="kv" style="margin-top:5px"><i>词库候选</i> ' + candCount + ' 个，模型从中挑了 ' + state.tags.length + ' 个</div>' : ''));
+
+      // 3 镜头光线
+      mark('fill_details', 'run');
+      var r3 = await callStep({ step: 'fill_details', idea: idea, tags: state.tags, mode: mode });
+      state.camera = r3.camera; state.lighting = r3.lighting; state.composition = r3.composition;
+      mark('fill_details', r3.via === 'model' ? 'done' : 'fb', r3.via);
+      body('fill_details', ['camera', 'lighting', 'composition'].map(function (k) {
+        return '<span class="chip">' + esc(r3[k] || '—') + '</span>';
+      }).join(''));
+
+      // 4 负面
+      mark('negatives', 'run');
+      var r4 = await callStep({ step: 'negatives', idea: idea, tags: state.tags, mode: mode });
+      state.negative = r4.negative || [];
+      mark('negatives', r4.via === 'model' ? 'done' : 'fb', r4.via);
+      body('negatives', state.negative.map(function (t) { return '<span class="chip">' + esc(t) + '</span>'; }).join(''));
+
+      // 5 拼接
+      mark('assemble', 'run');
+      var r5 = await callStep({
+        step: 'assemble',
+        recipeId: state.recipe.id,
+        tags: state.tags,
+        camera: state.camera,
+        lighting: state.lighting,
+        composition: state.composition,
+        negative: state.negative
+      });
+      state.prompt = r5.prompt || '';
+      state.neg = r5.negative || '';
+      mark('assemble', 'done', '');
+      body('assemble', '<span class="kv"><i>共</i> ' + countTags(state.prompt) + ' 个词' +
+        (state.recipe.id ? ' · <i>基于</i> ' + esc(state.recipe.name) : '') + '</span>');
+
+      renderOut();
+    } catch (e) {
+      toast('出错：' + e.message);
+    } finally {
+      btn.disabled = false;
+    }
+  }
+
+  function countTags(s) { return (s || '').split(',').map(function (x) { return x.trim(); }).filter(Boolean).length; }
+
+  function renderOut() {
+    $('#out').innerHTML =
+      '<div class="out">' +
+        '<h4>最终提示词</h4>' +
+        '<pre id="outPrompt">' + esc(state.prompt) + '</pre>' +
+        '<h4>负面</h4>' +
+        '<pre class="neg" id="outNeg">' + esc(state.neg) + '</pre>' +
+        '<div class="btns">' +
+          '<button class="pri" id="btnGen" type="button">直接出图</button>' +
+          '<button id="btnFill" type="button">填入表单</button>' +
+          '<button id="btnCopyP" type="button">复制提示词</button>' +
+        '</div>' +
+      '</div>';
+
+    $('#btnFill').onclick = function () {
+      if (window.parent && window.parent !== window) {
+        window.parent.postMessage({
+          type: 'nai-apply-inspect',
+          prompt: state.prompt,
+          negative: state.neg,
+          withParams: false
+        }, location.origin);
+        toast('已填入出图表单');
+      } else {
+        localStorage.setItem('nai-studio-pending-inspect', JSON.stringify({
+          type: 'nai-apply-inspect', prompt: state.prompt, negative: state.neg, withParams: false
+        }));
+        toast('已暂存，回到出图页生效');
+      }
+    };
+    $('#btnCopyP').onclick = function () { copy(state.prompt + '\n\n[Negative]\n' + state.neg); };
+
+    $('#btnGen').onclick = async function () {
+      var btn = this;
+      btn.disabled = true;
+      btn.textContent = '提交中…';
+      try {
+        var r = await fetch('/api/jobs', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({
+            prompt: state.prompt,
+            negative: state.neg,
+            model: 'nai-diffusion-4-5-full',
+            size: '832x1216',
+            count: 1,
+            steps: 28,
+            guidance: 5.5,
+            sampler: 'k_euler',
+            noiseSchedule: 'karras',
+            ucPreset: 1,
+            qualityToggle: true,
+            seed: -1
+          })
+        });
+        var d = await r.json().catch(function () { return {}; });
+        if (!r.ok || d.ok === false) throw new Error(d.message || ('HTTP ' + r.status));
+        toast('已提交，约 50 秒后出现在作品墙');
+        btn.textContent = '已提交';
+      } catch (e) {
+        toast('出图失败：' + e.message);
+        btn.disabled = false;
+        btn.textContent = '直接出图';
+      }
+    };
+  }
+
+  function copy(t) {
+    if (!t) return;
+    navigator.clipboard.writeText(t).then(function () { toast('已复制'); }, function () {
+      var ta = document.createElement('textarea');
+      ta.value = t; document.body.appendChild(ta); ta.select();
+      document.execCommand('copy'); document.body.removeChild(ta); toast('已复制');
+    });
+  }
+
+  function esc(s) {
+    return String(s == null ? '' : s).replace(/[&<>"]/g, function (c) {
+      return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c];
+    });
+  }
+
+  $('#btnRun').addEventListener('click', run);
+  $('#idea').addEventListener('keydown', function (e) {
+    if (e.key === 'Enter' && !e.shiftKey) { e.preventDefault(); run(); }
+  });
+  buildUI();
+})();
+</script>
+</body>
+</html>

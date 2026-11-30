@@ -1,0 +1,418 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1.0" />
+<title>词库 · 小老虎studio</title>
+<link rel="icon" href="./logo-64.png" />
+<link rel="stylesheet" href="./style.css" />
+<style>
+  body.page { overflow: auto; display: block; background: var(--bg); }
+  .wrap { max-width: 1180px; margin: 0 auto; padding: 0 18px 96px; }
+
+  .page-head { position: sticky; top: 0; z-index: 20; backdrop-filter: blur(14px);
+    background: rgba(9,9,12,.88); border-bottom: 1px solid var(--line); }
+  .page-head-inner { max-width: 1180px; margin: 0 auto; padding: 0 18px; height: 54px;
+    display: flex; align-items: center; gap: 12px; }
+  .page-head b { font-family: "Songti SC", Georgia, serif; font-size: 15px; letter-spacing: .5px; }
+  .nav { display: flex; gap: 4px; margin-left: auto; flex-wrap: wrap; }
+  .nav a { font-size: 12.5px; color: var(--muted); text-decoration: none; padding: 6px 10px; border-radius: 8px; }
+  .nav a:hover { color: var(--text); background: #1a1a21; }
+  .nav a.on { color: var(--gold); background: var(--gold-soft); }
+
+  .hero { padding: 26px 0 6px; }
+  .hero h1 { font-family: "Songti SC", "Noto Serif SC", Georgia, serif; font-size: 26px; font-weight: 600; letter-spacing: 1px; }
+  .hero p { color: var(--muted); font-size: 12.5px; margin-top: 6px; line-height: 1.9; }
+  .hero b { color: var(--gold); font-weight: 600; }
+
+  .searchbar { position: relative; margin: 16px 0 10px; }
+  .searchbar input { width: 100%; padding: 12px 14px 12px 38px; font-size: 14px;
+    background: #101015; border: 1px solid var(--line-2); border-radius: 11px; color: var(--text); outline: none; }
+  .searchbar input:focus { border-color: rgba(216,169,95,.5); }
+  .searchbar span { position: absolute; left: 13px; top: 50%; transform: translateY(-50%); color: var(--dim); font-size: 14px; }
+
+  .toolbar { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; margin-bottom: 14px; }
+  .seg { display: flex; border: 1px solid var(--line-2); border-radius: 9px; overflow: hidden; }
+  .seg button { background: transparent; border: 0; color: var(--muted); font-size: 12px; padding: 6px 11px; cursor: pointer; }
+  .seg button.on { background: var(--gold-soft); color: var(--gold); }
+
+  .layout { display: grid; grid-template-columns: minmax(150px, 210px) 1fr; gap: 16px; align-items: start; }
+  @media (max-width: 720px) { .layout { grid-template-columns: 1fr; } }
+
+  .cat { border: 1px solid var(--line); border-radius: 11px; background: #0d0d11; padding: 8px; position: sticky; top: 68px; max-height: 64vh; overflow: auto; }
+  .cat h5 { font-size: 11px; color: var(--dim); letter-spacing: .5px; padding: 6px 8px 8px; font-weight: 500; }
+  .cat .g { margin-bottom: 2px; }
+  .cat .g > button { width: 100%; text-align: left; background: transparent; border: 0; color: var(--text);
+    font-size: 12.5px; padding: 7px 8px; border-radius: 7px; cursor: pointer; display: flex; justify-content: space-between; gap: 6px; }
+  .cat .g > button:hover { background: #1a1a21; }
+  .cat .g > button.on { background: var(--gold-soft); color: var(--gold); }
+  .cat .g > button i { color: var(--dim); font-style: normal; font-size: 11px; }
+  .cat .subs { display: none; padding: 2px 0 6px 6px; }
+  .cat .g.open .subs { display: block; }
+  .cat .subs button { width: 100%; text-align: left; background: transparent; border: 0; color: var(--muted);
+    font-size: 12px; padding: 5px 8px; border-radius: 6px; cursor: pointer; }
+  .cat .subs button:hover { color: var(--text); background: #16161c; }
+  .cat .subs button.on { color: var(--gold); }
+
+  .meta-row { display: flex; align-items: baseline; gap: 10px; font-size: 12px; color: var(--dim); margin-bottom: 10px; flex-wrap: wrap; }
+  .meta-row b { color: var(--gold); font-weight: 600; }
+
+  .vlist { display: flex; flex-direction: column; gap: 4px; }
+  .vitem { display: flex; align-items: center; gap: 10px; padding: 8px 11px; border: 1px solid var(--line);
+    border-radius: 9px; background: #0d0d11; cursor: pointer; transition: .12s; }
+  .vitem:hover { border-color: rgba(216,169,95,.4); background: #121218; }
+  .vitem.on { border-color: rgba(216,169,95,.6); background: var(--gold-soft); }
+  .vitem .n { font-size: 13px; color: var(--text); font-family: ui-monospace, monospace; }
+  .vitem .t { font-size: 12.5px; color: var(--muted); margin-left: auto; text-align: right; }
+  .vitem .h { font-size: 11px; color: var(--dim); min-width: 46px; text-align: right; }
+
+  .selbar { position: fixed; left: 0; right: 0; bottom: 0; background: rgba(9,9,12,.94);
+    backdrop-filter: blur(12px); border-top: 1px solid var(--line); padding: 9px 18px; display: flex; gap: 10px; align-items: center; z-index: 30; }
+  .selbar .tags { display: flex; gap: 5px; overflow-x: auto; flex: 1; padding: 2px 0; }
+  .selbar .tag { flex: 0 0 auto; font-size: 12px; padding: 4px 9px; border-radius: 999px;
+    border: 1px solid rgba(216,169,95,.45); background: var(--gold-soft); color: var(--gold); cursor: pointer; }
+  .selbar .tag:hover { text-decoration: line-through; }
+  .selbar .empty { font-size: 12px; color: var(--dim); }
+  .selbar button { flex: 0 0 auto; }
+
+  .modal { position: fixed; inset: 0; background: rgba(0,0,0,.62); z-index: 60; display: flex; align-items: center; justify-content: center; padding: 20px; }
+  .modal[hidden] { display: none; }
+  .modal-box { width: min(680px, 100%); max-height: 78vh; overflow: auto; background: #0f0f14;
+    border: 1px solid var(--line-2); border-radius: 14px; padding: 18px; }
+  .modal-box h3 { font-size: 15px; margin-bottom: 4px; }
+  .modal-box .hint { font-size: 12px; color: var(--dim); margin-bottom: 14px; }
+  .tpl-cat { font-size: 12px; color: var(--gold); margin: 14px 0 7px; font-weight: 600; }
+  .tpl { padding: 9px 11px; border: 1px solid var(--line); border-radius: 9px; margin-bottom: 6px; cursor: pointer;
+    display: flex; justify-content: space-between; gap: 10px; font-size: 13px; }
+  .tpl:hover { border-color: rgba(216,169,95,.45); }
+  .tpl span:last-child { color: var(--dim); font-size: 11px; }
+  .toast { position: fixed; left: 50%; bottom: 74px; transform: translateX(-50%); background: #1c1c24;
+    border: 1px solid var(--line-2); color: var(--text); font-size: 12.5px; padding: 8px 14px; border-radius: 9px; z-index: 80; }
+  .toast[hidden] { display: none; }
+</style>
+<script src="./js/lib-bundle.js"></script>
+</head>
+<body class="page">
+<style id="siteNavStyle">
+  .site-nav {
+    position: relative; z-index: 30; flex: 0 0 auto;
+    display: flex; align-items: center; gap: 2px;
+    height: 42px; padding: 0 12px;
+    overflow-x: auto; overflow-y: hidden; white-space: nowrap;
+    background: rgba(9,9,12,.94); border-bottom: 1px solid var(--line);
+    scrollbar-width: thin; scrollbar-color: var(--line-2) transparent;
+  }
+  .site-nav::-webkit-scrollbar { height: 4px; }
+  .site-nav::-webkit-scrollbar-thumb { background: var(--line-2); border-radius: 4px; }
+  .site-nav::-webkit-scrollbar-track { background: transparent; }
+  .site-nav .sn-brand {
+    flex: 0 0 auto; display: inline-flex; align-items: center; gap: 7px;
+    margin-right: 10px; padding-right: 12px; border-right: 1px solid var(--line);
+    color: var(--gold); font: 600 13px/1 "Songti SC", Georgia, serif;
+    letter-spacing: .5px; text-decoration: none;
+  }
+  .site-nav .sn-brand img { width: 20px; height: 20px; border-radius: 5px; object-fit: cover; }
+  .site-nav a.sn-link {
+    flex: 0 0 auto; color: var(--muted); text-decoration: none;
+    font-size: 12.5px; line-height: 1.4; padding: 5px 9px; border-radius: 8px;
+  }
+  .site-nav a.sn-link:hover { color: var(--text); background: var(--panel-2); }
+  .site-nav a.sn-link.on { color: var(--gold); background: var(--gold-soft); }
+  .site-nav a.sn-plaza { color: var(--gold-dim); }
+  body.embedded .site-nav, html.embedded .site-nav, .site-nav[hidden] { display: none !important; }
+</style>
+<nav class="site-nav" id="siteNav" aria-label="站点导航">
+  <a class="sn-brand" href="./index.html"><img src="./logo-64.png" alt="" />小老虎studio</a>
+  <a class="sn-link" data-nav="/" href="./index.html">出图台</a>
+  <a class="sn-link" data-nav="/artists" href="./artists.html">画师库</a>
+  <a class="sn-link" data-nav="/inspire" href="./inspire.html">灵感</a>
+  <a class="sn-link" data-nav="/recipes" href="./recipes.html">配方</a>
+  <a class="sn-link on" aria-current="page" data-nav="/vocab" href="./vocab.html">词库</a>
+  <a class="sn-link" data-nav="/gallery" href="./gallery.html">图库</a>
+  <a class="sn-link sn-plaza" href="https://xiaolaohustudio.cc.cd" target="_blank" rel="noopener">广场</a>
+  <a class="sn-link" data-nav="/inspect" href="./inspect.html">逆向</a>
+  <a class="sn-link" data-nav="/agent" href="./agent.html">助手</a>
+  <a class="sn-link" data-nav="/backends" href="./backends.html">出图后端</a>
+  <a class="sn-link" data-nav="/stats" href="./stats.html">统计</a>
+  <a class="sn-link" data-nav="/about" href="./about.html">关于</a>
+</nav>
+<script src="./js/shim-base.js"></script>
+<script src="./js/shim-data.js"></script>
+<script src="./js/lib-bundle.js"></script>
+<script>
+(function () {
+  var nav = document.getElementById('siteNav');
+  if (!nav) return;
+  if (new URLSearchParams(location.search).has('embed')) {
+    nav.hidden = true;
+    document.documentElement.classList.add('embedded');
+    document.body.classList.add('embedded');
+  }
+  var path = location.pathname.replace(/\/+$/, '') || '/';
+  var links = nav.querySelectorAll('a.sn-link[data-nav]');
+  for (var i = 0; i < links.length; i++) {
+    var hit = links[i].getAttribute('data-nav') === path;
+    links[i].classList.toggle('on', hit);
+    if (hit) links[i].setAttribute('aria-current', 'page');
+    else links[i].removeAttribute('aria-current');
+  }
+})();
+</script>
+
+<div class="page-head">
+  <div class="page-head-inner">
+    <img src="./logo-64.png" alt="" style="width:26px;height:26px;border-radius:7px;object-fit:cover;display:block" />
+    <b>小老虎studio</b>
+    <div class="nav">
+      <a href="./index.html">出图</a>
+      <a href="./artists.html">画师库</a>
+      <a href="./recipes.html">配方</a>
+      <a href="./about.html">关于</a>
+      <a href="./vocab.html" class="on">词库</a>
+      <a href="./docs.html">API</a>
+    </div>
+  </div>
+</div>
+
+<div class="wrap">
+  <div class="hero">
+    <h1>词库</h1>
+    <p>内置 <b id="vTotal">—</b> 条 danbooru 标签，覆盖 <b id="vGroups">—</b> 个大类 / <b id="vSubs">—</b> 个子类。点标签加入底部选择栏，再一键复制到提示词。</p>
+  </div>
+
+  <div class="searchbar">
+    <span>⌕</span>
+    <input id="q" type="text" placeholder="输入中文或英文关键词：银发 / silver hair / 猫耳 ..." autocomplete="off" />
+  </div>
+
+  <div class="toolbar">
+    <div class="seg" id="modes">
+      <button data-mode="any" class="on">全部</button>
+      <button data-mode="en">英文</button>
+      <button data-mode="cn">中文</button>
+    </div>
+    <button class="btn tiny ghost" id="btnTpl" type="button">提示词模板</button>
+    <button class="btn tiny ghost" id="btnHot" type="button">只看热门</button>
+    <button class="btn tiny ghost" id="btnClear" type="button">清空已选</button>
+  </div>
+
+  <div class="layout">
+    <aside class="cat" id="tree"><h5>分类</h5></aside>
+    <main>
+      <div class="meta-row">
+        <span id="hint">默认展示热门标签</span>
+        <span id="count"></span>
+      </div>
+      <div class="vlist" id="list"></div>
+    </main>
+  </div>
+</div>
+
+<div class="selbar">
+  <div class="tags" id="selected"><span class="empty">还没有选择标签，点上面的条目即可加入</span></div>
+  <button class="btn tiny" id="btnCopy" type="button">复制</button>
+</div>
+
+<div class="modal" id="tplModal" hidden>
+  <div class="modal-box">
+    <h3>提示词模板</h3>
+    <div class="hint">点一条即可复制内容，不会自动注入。</div>
+    <div id="tplBody"></div>
+  </div>
+</div>
+
+<div class="toast" id="toast" hidden></div>
+
+<script>
+(function () {
+  'use strict';
+  var $ = function (s) { return document.querySelector(s); };
+  var state = { q: '', mode: 'any', hot: false, selected: [], tree: [], group: null, sub: null };
+
+  function toast(msg) {
+    var t = $('#toast');
+    t.textContent = msg;
+    t.hidden = false;
+    clearTimeout(toast._t);
+    toast._t = setTimeout(function () { t.hidden = true; }, 1400);
+  }
+  function copy(text) {
+    if (navigator.clipboard && window.isSecureContext) {
+      navigator.clipboard.writeText(text).then(function () { toast('已复制：' + text); })
+        .catch(function () { fallback(text); });
+    } else fallback(text);
+  }
+  function fallback(text) {
+    var ta = document.createElement('textarea');
+    ta.value = text; document.body.appendChild(ta); ta.select();
+    try { document.execCommand('copy'); toast('已复制：' + text); } catch (e) { toast('复制失败'); }
+    document.body.removeChild(ta);
+  }
+  function fmt(n) { return (n || 0).toLocaleString('zh-CN'); }
+
+  function api(url) { return fetch(url).then(function (r) { return r.json(); }); }
+
+  function renderList(items, hint) {
+    var list = $('#list');
+    list.innerHTML = '';
+    $('#count').textContent = items.length ? '显示 ' + items.length + ' 条' : '';
+    $('#hint').textContent = hint || '';
+    if (!items.length) {
+      list.innerHTML = '<div class="vitem" style="cursor:default;color:var(--dim)">没有匹配的标签</div>';
+      return;
+    }
+    items.forEach(function (it) {
+      var row = document.createElement('div');
+      row.className = 'vitem' + (state.selected.indexOf(it.n) >= 0 ? ' on' : '');
+      var n = document.createElement('span'); n.className = 'n'; n.textContent = it.n;
+      var t = document.createElement('span'); t.className = 't'; t.textContent = it.t || '';
+      var h = document.createElement('span'); h.className = 'h'; h.textContent = it.h > 1000000 ? (it.h / 1000000).toFixed(1) + 'M' : (it.h > 1000 ? (it.h / 1000).toFixed(0) + 'k' : (it.h || 0));
+      row.appendChild(n); row.appendChild(t); row.appendChild(h);
+      row.onclick = function () {
+        if (state.selected.indexOf(it.n) >= 0) {
+          state.selected = state.selected.filter(function (x) { return x !== it.n; });
+          row.classList.remove('on');
+        } else {
+          state.selected.push(it.n);
+          row.classList.add('on');
+        }
+        renderSelected();
+        copy(it.n);
+      };
+      list.appendChild(row);
+    });
+  }
+
+  function renderSelected() {
+    var box = $('#selected');
+    box.innerHTML = '';
+    if (!state.selected.length) {
+      box.innerHTML = '<span class="empty">还没有选择标签，点上面的条目即可加入</span>';
+      return;
+    }
+    state.selected.forEach(function (tag) {
+      var el = document.createElement('span');
+      el.className = 'tag';
+      el.textContent = tag;
+      el.title = '点击移除';
+      el.onclick = function () {
+        state.selected = state.selected.filter(function (x) { return x !== tag; });
+        renderSelected();
+        doSearch();
+      };
+      box.appendChild(el);
+    });
+  }
+
+  function doSearch() {
+    var url = '/api/vocab/search?limit=80&mode=' + encodeURIComponent(state.mode) +
+      '&q=' + encodeURIComponent(state.q) + (state.hot ? '&minHot=100000' : '');
+    api(url).then(function (r) {
+      var hint = state.q ? ('关键词「' + state.q + '」') : (state.hot ? '热门标签' : '默认展示热门标签');
+      if (state.sub) hint = '分类：' + state.sub;
+      renderList((r.items || []), hint);
+    }).catch(function () { renderList([], '加载失败'); });
+  }
+
+  var timer = null;
+  $('#q').addEventListener('input', function (e) {
+    state.q = e.target.value.trim();
+    state.sub = null;
+    clearTimeout(timer);
+    timer = setTimeout(doSearch, 220);
+  });
+
+  $('#modes').addEventListener('click', function (e) {
+    var b = e.target.closest('button[data-mode]');
+    if (!b) return;
+    state.mode = b.dataset.mode;
+    Array.prototype.forEach.call(this.querySelectorAll('button'), function (x) { x.classList.toggle('on', x === b); });
+    if (state.q) doSearch();
+  });
+
+  $('#btnHot').addEventListener('click', function () {
+    state.hot = !state.hot;
+    this.classList.toggle('on', state.hot);
+    doSearch();
+  });
+
+  $('#btnClear').addEventListener('click', function () {
+    state.selected = [];
+    renderSelected();
+    doSearch();
+  });
+
+  $('#btnCopy').addEventListener('click', function () {
+    if (!state.selected.length) return toast('还没有选择标签');
+    copy(state.selected.join(', '));
+  });
+
+  function renderTree(groups) {
+    var host = $('#tree');
+    host.innerHTML = '<h5>分类</h5>';
+    groups.forEach(function (g) {
+      var wrap = document.createElement('div');
+      wrap.className = 'g';
+      var btn = document.createElement('button');
+      btn.type = 'button';
+      btn.innerHTML = '<span>' + g.name + '</span><i>' + (g.subs || []).length + '</i>';
+      var subs = document.createElement('div');
+      subs.className = 'subs';
+      (g.subs || []).forEach(function (s) {
+        var sb = document.createElement('button');
+        sb.type = 'button';
+        sb.textContent = s.name + '（' + s.tags.length + '）';
+        sb.onclick = function () {
+          Array.prototype.forEach.call(host.querySelectorAll('.subs button'), function (x) { x.classList.toggle('on', x === sb); });
+          state.sub = s.name;
+          state.q = '';
+          $('#q').value = '';
+          renderList(s.tags.map(function (t) { return { n: t.n, t: t.t, h: 0 }; }), '分类：' + g.name + ' / ' + s.name + '（共 ' + s.tags.length + ' 条）');
+        };
+        subs.appendChild(sb);
+      });
+      btn.onclick = function () {
+        wrap.classList.toggle('open');
+        Array.prototype.forEach.call(host.querySelectorAll('.g > button'), function (x) { x.classList.toggle('on', x === btn && wrap.classList.contains('open')); });
+      };
+      wrap.appendChild(btn); wrap.appendChild(subs);
+      host.appendChild(wrap);
+    });
+  }
+
+  function openTemplates() {
+    api('/api/vocab/templates').then(function (r) {
+      var body = $('#tplBody');
+      body.innerHTML = '';
+      var cats = r.categories || {};
+      Object.keys(cats).forEach(function (cat) {
+        var h = document.createElement('div'); h.className = 'tpl-cat'; h.textContent = cat;
+        body.appendChild(h);
+        (cats[cat] || []).forEach(function (item) {
+          var row = document.createElement('div'); row.className = 'tpl';
+          var a = document.createElement('span'); a.textContent = item.title || '未命名';
+          var b = document.createElement('span'); b.textContent = '点击复制 · ' + (item.content || '').length + ' 字';
+          row.appendChild(a); row.appendChild(b);
+          row.onclick = function () { copy(item.content || ''); };
+          body.appendChild(row);
+        });
+      });
+      if (!body.children.length) body.innerHTML = '<div class="hint">暂无模板</div>';
+      $('#tplModal').hidden = false;
+    });
+  }
+  $('#btnTpl').addEventListener('click', openTemplates);
+  $('#tplModal').addEventListener('click', function (e) { if (e.target === this) this.hidden = true; });
+  document.addEventListener('keydown', function (e) { if (e.key === 'Escape') $('#tplModal').hidden = true; });
+
+  api('/api/vocab/stats').then(function (r) {
+    $('#vTotal').textContent = fmt(r.total);
+    $('#vGroups').textContent = r.groups || 0;
+    $('#vSubs').textContent = r.subgroups || 0;
+  }).catch(function () {});
+  api('/api/vocab/tree').then(function (r) { state.tree = r.groups || []; renderTree(state.tree); }).catch(function () {});
+  doSearch();
+})();
+</script>
+</body>
+</html>

@@ -1,0 +1,671 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1.0" />
+<title>图库 · 小老虎studio</title>
+<link rel="icon" href="./logo-64.png" />
+<link rel="stylesheet" href="./style.css" />
+<style>
+  body.page { overflow: auto; display: block; background: var(--bg); }
+  .wrap { max-width: 1320px; margin: 0 auto; padding: 0 18px 80px; }
+  body.embedded .wrap { padding-top: 0; }
+
+  .page-head { position: sticky; top: 0; z-index: 20; backdrop-filter: blur(14px);
+    background: rgba(9,9,12,.88); border-bottom: 1px solid var(--line); }
+  .page-head-inner { max-width: 1320px; margin: 0 auto; padding: 0 18px; height: 54px;
+    display: flex; align-items: center; gap: 12px; }
+  .page-head b { font-family: "Songti SC", Georgia, serif; font-size: 15px; letter-spacing: .5px; }
+  .nav { display: flex; gap: 4px; margin-left: auto; flex-wrap: wrap; }
+  .nav a { font-size: 12.5px; color: var(--muted); text-decoration: none; padding: 6px 10px; border-radius: 8px; }
+  .nav a:hover { color: var(--text); background: #1a1a21; }
+  .nav a.on { color: var(--gold); background: var(--gold-soft); }
+
+  .hero { padding: 26px 0 4px; }
+  .cover-note { color: var(--dim); font-size: 11.5px; }
+  .hero h1 { font-family: "Songti SC", "Noto Serif SC", Georgia, serif; font-size: 26px; font-weight: 600; letter-spacing: 1px; }
+  .hero p { color: var(--muted); font-size: 12.5px; margin-top: 6px; line-height: 1.9; }
+  .hero b { color: var(--gold); font-weight: 600; }
+
+  .toolbar { position: sticky; top: 54px; z-index: 15; display: flex; align-items: center; gap: 8px;
+    flex-wrap: wrap; padding: 10px 0; margin: 6px 0 12px; background: linear-gradient(var(--bg) 72%, transparent); }
+  body.embedded .toolbar { top: 0; }
+  .toolbar .sp { flex: 1; min-width: 8px; }
+  .seg { display: flex; border: 1px solid var(--line-2); border-radius: 9px; overflow: hidden; }
+  .seg button { background: transparent; border: 0; color: var(--muted); font-size: 12px; padding: 6px 12px; cursor: pointer; }
+  .seg button.on { background: var(--gold-soft); color: var(--gold); }
+
+  /* 瀑布流：CSS 多列，高度天然错落 */
+  .grid { column-count: 4; column-gap: 10px; }
+  @media (max-width: 1180px) { .grid { column-count: 3; } }
+  @media (max-width: 760px) { .grid { column-count: 2; column-gap: 8px; } }
+
+  .card { break-inside: avoid; margin: 0 0 10px; position: relative; border-radius: 10px;
+    overflow: hidden; border: 1px solid var(--line); background: #0d0d11; cursor: zoom-in;
+    transition: border-color .15s, transform .15s; }
+  @media (max-width: 760px) { .card { margin-bottom: 8px; } }
+  .card:hover { border-color: rgba(216,169,95,.45); }
+  .card.on { border-color: var(--gold); box-shadow: 0 0 0 1px var(--gold), 0 10px 26px -14px rgba(216,169,95,.7); }
+  .card img { display: block; width: 100%; height: auto; background: #101016; }
+  .card .cap { position: absolute; left: 0; right: 0; bottom: 0; padding: 18px 9px 8px;
+    background: linear-gradient(transparent, rgba(0,0,0,.82)); font-size: 11px; color: #cfcac2;
+    line-height: 1.45; max-height: 62%; overflow: hidden; opacity: 0; transition: opacity .15s; }
+  .card:hover .cap { opacity: 1; }
+  @media (hover: none) { .card .cap { display: none; } }
+
+  .pick { position: absolute; left: 8px; top: 8px; width: 22px; height: 22px; border-radius: 50%;
+    border: 1.5px solid rgba(255,255,255,.6); background: rgba(0,0,0,.42); backdrop-filter: blur(4px);
+    display: flex; align-items: center; justify-content: center; color: transparent; font-size: 12px;
+    cursor: pointer; z-index: 2; transition: .12s; }
+  .pick:hover { border-color: var(--gold); background: rgba(0,0,0,.6); }
+  .card.on .pick { border-color: var(--gold); background: var(--gold); color: #1a140b; }
+
+  .empty { text-align: center; padding: 90px 20px; color: var(--dim); }
+  .empty h3 { font-family: "Songti SC", Georgia, serif; font-size: 17px; color: var(--text); font-weight: 500; margin-bottom: 8px; }
+  .empty p { font-size: 12.5px; margin-bottom: 16px; }
+
+  .sentinel { height: 1px; }
+  .loading { text-align: center; color: var(--dim); font-size: 12px; padding: 14px 0 4px; }
+
+  /* 大图预览 */
+  .viewer { position: fixed; inset: 0; z-index: 70; background: rgba(4,4,6,.9);
+    backdrop-filter: blur(6px); display: flex; align-items: center; justify-content: center; padding: 22px; }
+  .vbox { display: flex; gap: 16px; width: min(1240px, 100%); max-height: 100%;
+    background: #0e0e13; border: 1px solid var(--line-2); border-radius: 14px; overflow: hidden; }
+  .vimg { flex: 1 1 auto; min-width: 0; display: flex; align-items: center; justify-content: center;
+    background: #07070a; padding: 10px; }
+  .vimg img { max-width: 100%; max-height: calc(100vh - 84px); object-fit: contain; border-radius: 8px; }
+  .vside { flex: 0 0 340px; display: flex; flex-direction: column; padding: 16px 16px 12px; gap: 10px;
+    border-left: 1px solid var(--line); min-width: 0; }
+  .vhead { display: flex; align-items: center; gap: 8px; }
+  .vhead b { font-size: 12.5px; font-family: ui-monospace, monospace; color: var(--muted);
+    overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .vhead button { margin-left: auto; flex: 0 0 auto; color: var(--dim); font-size: 16px; line-height: 1; padding: 4px 6px; border-radius: 6px; }
+  .vhead button:hover { color: var(--text); background: #1a1a21; }
+  .vmeta { display: flex; flex-wrap: wrap; gap: 6px; }
+  .vmeta span { font-size: 11px; color: var(--muted); border: 1px solid var(--line);
+    background: #12121a; border-radius: 6px; padding: 3px 7px; }
+  .vmeta span b { color: var(--gold); font-weight: 600; }
+  .vprompt { flex: 1 1 auto; overflow: auto; min-height: 120px; background: #0a0a0f; border: 1px solid var(--line);
+    border-radius: 9px; padding: 10px 11px; font-size: 12px; line-height: 1.75; color: #c9c4bb;
+    white-space: pre-wrap; word-break: break-word; font-family: ui-monospace, monospace; }
+  .vprompt.none { color: var(--dim); font-family: inherit; }
+  .vacts { display: flex; gap: 8px; flex-wrap: wrap; }
+  .vacts .btn { flex: 1 1 auto; }
+  .vhint { font-size: 11px; color: var(--dim); text-align: center; }
+  @media (max-width: 860px) {
+    .viewer { padding: 0; }
+    .vbox { flex-direction: column; border: 0; border-radius: 0; max-height: 100%; width: 100%; }
+    .vimg { flex: 0 1 auto; max-height: 52vh; }
+    .vimg img { max-height: 50vh; }
+    .vside { flex: 1 1 auto; border-left: 0; border-top: 1px solid var(--line); }
+  }
+
+  .toast { position: fixed; left: 50%; bottom: 26px; transform: translateX(-50%); z-index: 90;
+    background: #16161d; border: 1px solid var(--line-2); color: var(--text); font-size: 12.5px;
+    padding: 9px 15px; border-radius: 10px; box-shadow: var(--shadow); }
+  .toast.err { border-color: rgba(224,112,94,.5); color: #f0a294; }
+</style>
+<script src="./js/lib-bundle.js"></script>
+</head>
+<body class="page">
+<style id="siteNavStyle">
+  .site-nav {
+    position: relative; z-index: 30; flex: 0 0 auto;
+    display: flex; align-items: center; gap: 2px;
+    height: 42px; padding: 0 12px;
+    overflow-x: auto; overflow-y: hidden; white-space: nowrap;
+    background: rgba(9,9,12,.94); border-bottom: 1px solid var(--line);
+    scrollbar-width: thin; scrollbar-color: var(--line-2) transparent;
+  }
+  .site-nav::-webkit-scrollbar { height: 4px; }
+  .site-nav::-webkit-scrollbar-thumb { background: var(--line-2); border-radius: 4px; }
+  .site-nav::-webkit-scrollbar-track { background: transparent; }
+  .site-nav .sn-brand {
+    flex: 0 0 auto; display: inline-flex; align-items: center; gap: 7px;
+    margin-right: 10px; padding-right: 12px; border-right: 1px solid var(--line);
+    color: var(--gold); font: 600 13px/1 "Songti SC", Georgia, serif;
+    letter-spacing: .5px; text-decoration: none;
+  }
+  .site-nav .sn-brand img { width: 20px; height: 20px; border-radius: 5px; object-fit: cover; }
+  .site-nav a.sn-link {
+    flex: 0 0 auto; color: var(--muted); text-decoration: none;
+    font-size: 12.5px; line-height: 1.4; padding: 5px 9px; border-radius: 8px;
+  }
+  .site-nav a.sn-link:hover { color: var(--text); background: var(--panel-2); }
+  .site-nav a.sn-link.on { color: var(--gold); background: var(--gold-soft); }
+  .site-nav a.sn-plaza { color: var(--gold-dim); }
+  body.embedded .site-nav, html.embedded .site-nav, .site-nav[hidden] { display: none !important; }
+</style>
+<nav class="site-nav" id="siteNav" aria-label="站点导航">
+  <a class="sn-brand" href="./index.html"><img src="./logo-64.png" alt="" />小老虎studio</a>
+  <a class="sn-link" data-nav="/" href="./index.html">出图台</a>
+  <a class="sn-link" data-nav="/artists" href="./artists.html">画师库</a>
+  <a class="sn-link" data-nav="/inspire" href="./inspire.html">灵感</a>
+  <a class="sn-link" data-nav="/recipes" href="./recipes.html">配方</a>
+  <a class="sn-link" data-nav="/vocab" href="./vocab.html">词库</a>
+  <a class="sn-link on" aria-current="page" data-nav="/gallery" href="./gallery.html">图库</a>
+  <a class="sn-link sn-plaza" href="https://xiaolaohustudio.cc.cd" target="_blank" rel="noopener">广场</a>
+  <a class="sn-link" data-nav="/inspect" href="./inspect.html">逆向</a>
+  <a class="sn-link" data-nav="/agent" href="./agent.html">助手</a>
+  <a class="sn-link" data-nav="/backends" href="./backends.html">出图后端</a>
+  <a class="sn-link" data-nav="/stats" href="./stats.html">统计</a>
+  <a class="sn-link" data-nav="/about" href="./about.html">关于</a>
+</nav>
+<script>
+(function () {
+  var nav = document.getElementById('siteNav');
+  if (!nav) return;
+  if (new URLSearchParams(location.search).has('embed')) {
+    nav.hidden = true;
+    document.documentElement.classList.add('embedded');
+    document.body.classList.add('embedded');
+  }
+  var path = location.pathname.replace(/\/+$/, '') || '/';
+  var links = nav.querySelectorAll('a.sn-link[data-nav]');
+  for (var i = 0; i < links.length; i++) {
+    var hit = links[i].getAttribute('data-nav') === path;
+    links[i].classList.toggle('on', hit);
+    if (hit) links[i].setAttribute('aria-current', 'page');
+    else links[i].removeAttribute('aria-current');
+  }
+})();
+</script>
+
+<div class="page-head">
+  <div class="page-head-inner">
+    <img src="./logo-64.png" alt="" style="width:26px;height:26px;border-radius:7px;object-fit:cover;display:block" />
+    <b>小老虎studio</b>
+    <div class="nav">
+      <a href="./index.html">出图</a>
+      <a href="./artists.html">画师库</a>
+      <a href="./recipes.html">配方</a>
+      <a href="./vocab.html">词库</a>
+      <a href="./gallery.html" class="on">图库</a>
+      <a href="./about.html">关于</a>
+    </div>
+  </div>
+</div>
+
+<div class="wrap">
+  <div class="hero">
+    <h1>图库</h1>
+    <p>共 <b id="gTotal">—</b> 张作品，按出图时间倒序。点击图片看大图与完整提示词，勾选左上角圆圈可批量下载或删除。<span id="gCoverNote" class="cover-note"></span></p>
+  </div>
+
+  <div class="toolbar">
+    <div class="seg" id="sortSeg">
+      <button type="button" data-sort="new" class="on">最新</button>
+      <button type="button" data-sort="old">最早</button>
+    </div>
+    <button class="btn tiny ghost" id="btnAll" type="button">全选已载入</button>
+    <button class="btn tiny ghost" id="btnNone" type="button">取消全选</button>
+    <span class="sp"></span>
+    <button class="btn tiny primary" id="btnZip" type="button" disabled>下载选中</button>
+    <button class="btn tiny danger" id="btnDel" type="button" disabled>删除选中</button>
+  </div>
+
+  <div class="grid" id="grid"></div>
+
+  <div class="empty" id="empty" hidden>
+    <h3>还没有出图</h3>
+    <p>去出图页生成第一张吧，出完的图会自动出现在这里。</p>
+    <a class="btn primary" href="./index.html" style="text-decoration:none">去出图</a>
+  </div>
+
+  <div class="loading" id="loading" hidden>加载中…</div>
+  <div class="sentinel" id="sentinel"></div>
+</div>
+
+<div class="viewer" id="viewer" hidden>
+  <div class="vbox">
+    <div class="vimg"><img id="vImg" alt="" /></div>
+    <aside class="vside">
+      <div class="vhead">
+        <b id="vName">—</b>
+        <button type="button" id="vClose" title="关闭">✕</button>
+      </div>
+      <div class="vmeta" id="vMeta"></div>
+      <pre class="vprompt" id="vPrompt"></pre>
+      <div class="vacts">
+        <button class="btn tiny" id="vDl" type="button">下载这张</button>
+        <button class="btn tiny" id="vCopy" type="button">复制提示词</button>
+        <button class="btn tiny danger" id="vDel" type="button">删除</button>
+      </div>
+      <div class="vhint">← → 切换 · Esc 关闭</div>
+    </aside>
+  </div>
+</div>
+
+<div class="toast" id="toast" hidden></div>
+
+<!-- 网页版垫片：必须先 shim-base，再 shim-gallery，最后才是页面脚本 -->
+<script src="./js/shim-base.js"></script>
+<script src="./js/zip.js"></script>
+<script src="./js/shim-gallery.js"></script>
+
+<script>
+const EMBEDDED = new URLSearchParams(location.search).has('embed');
+if (EMBEDDED) {
+  document.body.classList.add('embedded');
+  document.querySelector('.page-head')?.setAttribute('hidden', '');
+}
+
+const $ = (s) => document.querySelector(s);
+const PAGE_SIZE = 60;
+
+const S = {
+  page: 0,
+  sort: 'new',
+  total: 0,
+  items: [],       // 已载入的图片（按当前排序）
+  byFile: new Map(),
+  sel: new Set(),
+  loading: false,
+  end: false,
+  view: -1,
+  busy: false
+};
+
+let toastTimer = 0;
+function toast(msg, err) {
+  const el = $('#toast');
+  el.textContent = msg;
+  el.classList.toggle('err', !!err);
+  el.hidden = false;
+  clearTimeout(toastTimer);
+  toastTimer = setTimeout(() => { el.hidden = true; }, 2600);
+}
+
+function fmtSize(n) {
+  if (!Number.isFinite(n)) return '';
+  if (n < 1024) return n + ' B';
+  if (n < 1048576) return (n / 1024).toFixed(0) + ' KB';
+  return (n / 1048576).toFixed(1) + ' MB';
+}
+
+function fmtTime(ms) {
+  const d = new Date(ms);
+  const p = (x) => String(x).padStart(2, '0');
+  return `${d.getFullYear()}-${p(d.getMonth() + 1)}-${p(d.getDate())} ${p(d.getHours())}:${p(d.getMinutes())}`;
+}
+
+/* ---------------- 列表 ---------------- */
+
+/* 网页版图片存在 IndexedDB，没有 /images/* 静态路由；
+   经垫片的 /api/images/:name 取 blob 再转 objectURL（img.src 不走 fetch 拦截，必须这样做） */
+const urlCache = new Map(); // file → Promise<objectURL>
+
+function fileUrl(file) {
+  if (!urlCache.has(file)) {
+    const p = fetch('/api/images/' + encodeURIComponent(file))
+      .then((r) => {
+        if (!r.ok) return r.json().then((d) => { throw new Error(d.message || ('HTTP ' + r.status)); });
+        return r.blob();
+      })
+      .then((b) => URL.createObjectURL(b));
+    urlCache.set(file, p);
+    p.catch(() => urlCache.delete(file));
+  }
+  return urlCache.get(file);
+}
+
+function dropUrl(file) {
+  const p = urlCache.get(file);
+  if (p) {
+    urlCache.delete(file);
+    p.then((u) => URL.revokeObjectURL(u)).catch(() => {});
+  }
+}
+
+async function loadPage(reset) {
+  if (S.loading || (S.end && !reset)) return;
+  S.loading = true;
+  $('#loading').hidden = false;
+  if (reset) {
+    S.page = 0;
+    S.end = false;
+    S.items = [];
+    S.byFile.clear();
+    S.sel.clear();
+    $('#grid').innerHTML = '';
+  }
+
+  const next = S.page + 1;
+  let data;
+  try {
+    // 垫片不透传查询参数，分页参数走 POST body
+    const r = await fetch('/api/gallery', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ page: next, pageSize: PAGE_SIZE, sort: S.sort }),
+    });
+    data = await r.json();
+    if (!r.ok || !data.ok) throw new Error(data.message || '读取失败');
+  } catch (e) {
+    toast('图库读取失败：' + e.message, true);
+    S.loading = false;
+    $('#loading').hidden = true;
+    return;
+  }
+
+  S.page = next;
+  S.total = data.total || 0;
+  $('#gTotal').textContent = S.total;
+  var note = document.getElementById('gCoverNote');
+  if (note && data.hiddenCovers) {
+    note.textContent = '（另有 ' + data.hiddenCovers + ' 张配方封面已隐藏，它们是作品副本）';
+  }
+
+  for (const it of data.items || []) {
+    if (!S.byFile.has(it.file)) {
+      S.byFile.set(it.file, it);
+      S.items.push(it);
+    }
+  }
+  render(data.items || []);
+
+  if (!data.items || data.items.length < PAGE_SIZE || S.items.length >= S.total) S.end = true;
+  $('#loading').hidden = true;
+  S.loading = false;
+
+  const isEmpty = S.total === 0;
+  $('#empty').hidden = !isEmpty;
+  $('#grid').hidden = isEmpty;
+  syncToolbar();
+
+  // 首屏没铺满时哨兵还在视口里，重新 observe 让它再判一次
+  if (!S.end) {
+    io.unobserve($('#sentinel'));
+    io.observe($('#sentinel'));
+  }
+}
+
+function render(items) {
+  const grid = $('#grid');
+  const frag = document.createDocumentFragment();
+  for (const it of items) frag.appendChild(cardEl(it));
+  grid.appendChild(frag);
+}
+
+function cardEl(it) {
+  const fig = document.createElement('figure');
+  fig.className = 'card' + (S.sel.has(it.file) ? ' on' : '');
+  fig.dataset.file = it.file;
+
+  const img = document.createElement('img');
+  img.loading = 'lazy';
+  img.decoding = 'async';
+  img.alt = it.prompt ? it.prompt.slice(0, 60) : it.file;
+  fileUrl(it.file).then((u) => { img.src = u; }).catch(() => { img.alt = it.file + '（读取失败）'; });
+  fig.appendChild(img);
+
+  const pick = document.createElement('button');
+  pick.className = 'pick';
+  pick.type = 'button';
+  pick.title = '选中 / 取消';
+  pick.textContent = '✓';
+  fig.appendChild(pick);
+
+  if (it.prompt) {
+    const cap = document.createElement('figcaption');
+    cap.className = 'cap';
+    cap.textContent = it.prompt.length > 110 ? it.prompt.slice(0, 110) + '…' : it.prompt;
+    fig.appendChild(cap);
+  }
+  return fig;
+}
+
+/* ---------------- 多选 ---------------- */
+
+function toggleSel(file, on) {
+  const want = on == null ? !S.sel.has(file) : !!on;
+  if (want) S.sel.add(file);
+  else S.sel.delete(file);
+  const card = $(`.card[data-file="${cssEsc(file)}"]`);
+  if (card) card.classList.toggle('on', want);
+  syncToolbar();
+}
+
+function cssEsc(s) {
+  return String(s).replace(/["\\]/g, '\\$&');
+}
+
+function syncToolbar() {
+  const n = S.sel.size;
+  const zip = $('#btnZip');
+  const del = $('#btnDel');
+  zip.disabled = n === 0;
+  del.disabled = n === 0;
+  zip.textContent = n ? `下载选中 (${n})` : '下载选中';
+  del.textContent = n ? `删除选中 (${n})` : '删除选中';
+}
+
+/* ---------------- 下载 / 删除 ---------------- */
+
+function downloadFiles(files) {
+  if (!files.length) return;
+  if (files.length > 300) {
+    toast('一次最多下载 300 张，请分批', true);
+    return;
+  }
+  toast(`正在打包 ${files.length} 张…`);
+  fetch('/api/gallery/zip', {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ files })
+  })
+    .then(async (r) => {
+      if (!r.ok) {
+        const d = await r.json().catch(() => ({}));
+        throw new Error(d.message || ('HTTP ' + r.status));
+      }
+      const blob = await r.blob();
+      const a = document.createElement('a');
+      a.href = URL.createObjectURL(blob);
+      a.download = 'gallery-' + new Date().toISOString().replace(/[-:]/g, '').slice(0, 15) + '.zip';
+      a.style.display = 'none';
+      document.body.appendChild(a);
+      a.click();
+      setTimeout(() => { URL.revokeObjectURL(a.href); a.remove(); }, 4000);
+      toast(`已打包 ${files.length} 张`);
+    })
+    .catch((e) => toast('打包下载失败：' + e.message, true));
+}
+
+async function deleteFiles(files) {
+  if (!files.length || S.busy) return;
+  if (!confirm(`删除 ${files.length} 张图？会从本地存储移除，无法恢复。`)) return;
+  S.busy = true;
+  try {
+    const r = await fetch('/api/gallery/delete', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ files })
+    });
+    const d = await r.json();
+    if (!r.ok || !d.ok) throw new Error(d.message || '删除失败');
+
+    const gone = new Set(d.deleted || []);
+    for (const f of gone) {
+      S.sel.delete(f);
+      S.byFile.delete(f);
+      dropUrl(f);
+      $(`.card[data-file="${cssEsc(f)}"]`)?.remove();
+    }
+    S.items = S.items.filter((it) => !gone.has(it.file));
+    S.total = Math.max(0, S.total - gone.size);
+    $('#gTotal').textContent = S.total;
+    if (S.view >= 0) closeViewer();
+
+    const skipped = (d.skipped || []).length;
+    toast(skipped ? `已删除 ${gone.size} 张，${skipped} 张跳过` : `已删除 ${gone.size} 张`);
+
+    if (S.total === 0) {
+      $('#empty').hidden = false;
+      $('#grid').hidden = true;
+    }
+    syncToolbar();
+  } catch (e) {
+    toast('删除失败：' + e.message, true);
+  } finally {
+    S.busy = false;
+  }
+}
+
+/* ---------------- 大图预览 ---------------- */
+
+function openViewer(file) {
+  const idx = S.items.findIndex((it) => it.file === file);
+  if (idx < 0) return;
+  S.view = idx;
+  fillViewer();
+  $('#viewer').hidden = false;
+  document.body.style.overflow = 'hidden';
+}
+
+function fillViewer() {
+  const it = S.items[S.view];
+  if (!it) return closeViewer();
+
+  $('#vImg').removeAttribute('src');
+  fileUrl(it.file).then((u) => {
+    if (S.items[S.view] === it) $('#vImg').src = u;
+  }).catch(() => {});
+  $('#vImg').alt = it.file;
+  $('#vName').textContent = it.file;
+
+  const meta = [];
+  if (it.model) meta.push(['模型', it.model]);
+  if (it.width && it.height) meta.push(['尺寸', `${it.width}×${it.height}`]);
+  if (it.seed != null) meta.push(['种子', it.seed]);
+  meta.push(['大小', fmtSize(it.size)]);
+  meta.push(['时间', fmtTime(it.mtime)]);
+
+  const box = $('#vMeta');
+  box.innerHTML = '';
+  for (const [k, v] of meta) {
+    const s = document.createElement('span');
+    s.innerHTML = `${k} <b></b>`;
+    s.querySelector('b').textContent = String(v);
+    box.appendChild(s);
+  }
+
+  const pre = $('#vPrompt');
+  if (it.prompt) {
+    pre.textContent = it.prompt;
+    pre.classList.remove('none');
+  } else {
+    pre.textContent = '这张图是手动放进目录的，没有对应的生成参数。';
+    pre.classList.add('none');
+  }
+}
+
+function step(dir) {
+  if (S.view < 0) return;
+  const next = S.view + dir;
+  if (next < 0 || next >= S.items.length) return;
+  S.view = next;
+  fillViewer();
+}
+
+function closeViewer() {
+  $('#viewer').hidden = true;
+  $('#vImg').src = '';
+  S.view = -1;
+  document.body.style.overflow = '';
+}
+
+async function copyPrompt() {
+  const it = S.items[S.view];
+  if (!it) return;
+  if (!it.prompt) return toast('这张没有提示词', true);
+  try {
+    await navigator.clipboard.writeText(it.prompt);
+    toast('提示词已复制');
+  } catch {
+    const ta = document.createElement('textarea');
+    ta.value = it.prompt;
+    ta.style.position = 'fixed';
+    ta.style.opacity = '0';
+    document.body.appendChild(ta);
+    ta.select();
+    try { document.execCommand('copy'); toast('提示词已复制'); }
+    catch { toast('复制失败，请手动选中', true); }
+    ta.remove();
+  }
+}
+
+/* ---------------- 事件 ---------------- */
+
+$('#grid').addEventListener('click', (e) => {
+  const card = e.target.closest('.card');
+  if (!card) return;
+  const file = card.dataset.file;
+  if (e.target.closest('.pick')) {
+    e.stopPropagation();
+    toggleSel(file);
+    return;
+  }
+  openViewer(file);
+});
+
+$('#sortSeg').addEventListener('click', (e) => {
+  const b = e.target.closest('button');
+  if (!b) return;
+  const sort = b.dataset.sort;
+  if (sort === S.sort) return;
+  S.sort = sort;
+  [...$('#sortSeg').children].forEach((x) => x.classList.toggle('on', x === b));
+  loadPage(true);
+});
+
+$('#btnAll').addEventListener('click', () => {
+  for (const it of S.items) S.sel.add(it.file);
+  document.querySelectorAll('.card').forEach((c) => c.classList.add('on'));
+  syncToolbar();
+});
+
+$('#btnNone').addEventListener('click', () => {
+  S.sel.clear();
+  document.querySelectorAll('.card').forEach((c) => c.classList.remove('on'));
+  syncToolbar();
+});
+
+$('#btnZip').addEventListener('click', () => downloadFiles([...S.sel]));
+$('#btnDel').addEventListener('click', () => deleteFiles([...S.sel]));
+
+$('#vClose').addEventListener('click', closeViewer);
+$('#viewer').addEventListener('click', (e) => {
+  if (e.target.id === 'viewer') closeViewer();
+});
+$('#vDl').addEventListener('click', () => {
+  const it = S.items[S.view];
+  if (it) downloadFiles([it.file]);
+});
+$('#vCopy').addEventListener('click', copyPrompt);
+$('#vDel').addEventListener('click', () => {
+  const it = S.items[S.view];
+  if (it) deleteFiles([it.file]);
+});
+
+document.addEventListener('keydown', (e) => {
+  if ($('#viewer').hidden) return;
+  if (e.key === 'Escape') closeViewer();
+  else if (e.key === 'ArrowLeft') step(-1);
+  else if (e.key === 'ArrowRight') step(1);
+});
+
+/* 滚到底自动加载下一页 */
+const io = new IntersectionObserver((entries) => {
+  for (const en of entries) {
+    if (en.isIntersecting && !S.end && !S.loading) loadPage(false);
+  }
+}, { root: null, rootMargin: '600px 0px' });
+io.observe($('#sentinel'));
+
+loadPage(true);
+</script>
+</body>
+</html>
+</content>

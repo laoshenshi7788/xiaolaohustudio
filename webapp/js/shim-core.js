@@ -1,0 +1,1284 @@
+/**
+ * shim-core.js — 网页版「出图全链路」分片
+ *
+ * 依赖 shim-base.js（fetch 拦截 + SHIM.register / SHIM.ok / SHIM.bad / SHIM.store / SHIM.idb）
+ * 依赖 js/lib-bundle.js（window.__libs：presets / artists / recipes / methodology / compose）
+ *
+ * 端点（与桌面版 nai-studio/server.js 响应结构一致）：
+ *   GET  /api/bootstrap        配置 + 预设（静态库）
+ *   GET  /api/app-info         版本信息
+ *   GET  /api/state            任务列表 + 队列状态（app.js 1.2s 轮询）
+ *   GET  /api/config           配置视图（密钥掩码）
+ *   POST /api/config           保存配置
+ *   POST /api/jobs             创建出图任务
+ *   GET  /api/jobs/:id         查询任务
+ *   POST /api/jobs/:id/cancel  取消任务
+ *   POST /api/auto             一句话编排 → 入队（LLM 浏览器直连，CORS 不通给明确提示）
+ *   GET/PUT/POST /api/backends 后端清单与配置（app.js 用 PUT）
+ *   POST /api/backends/test    后端连通性探测（浏览器直连，CORS 失败给提示）
+ *   GET  /api/account          NovelAI 订阅校验（CORS 受限时回 mock，注明受限）
+ *   GET/POST /api/llm/models   拉取 LLM 模型列表
+ *   GET/POST /api/llm/test     LLM 分步诊断
+ *   GET  /api/update-check     GitHub release 检查更新
+ *   GET  /api/health           健康检查
+ *   POST /api/preset-cover     桌面版封面登记（网页版空实现）
+ *   DELETE /api/images/:name   删除一张已入库的图
+ *
+ * 数据存储：
+ *   - 配置 → localStorage（SHIM.store，前缀 xls_）
+ *   - 任务 → 内存队列（刷新即清空，符合分片约定）
+ *   - 图片 → IndexedDB（SHIM.idb.putImage），/api/state 返回 blob: 对象 URL 供 <img> 直接显示
+ *   - NovelAI 出图 → 浏览器直连 https://image.novelai.net/ai/generate-image（CORS 已验证放行），
+ *     返回 zip 用 js/zip.js（window.NaiZip）在浏览器内解包 PNG
+ */
+'use strict';
+
+(function () {
+  if (!window.SHIM) {
+    console.error('[shim-core] 未找到 shim-base.js，请先加载公共契约层');
+    return;
+  }
+  if (window.__shimCoreLoaded) return;
+  window.__shimCoreLoaded = true;
+
+  const { ok, bad, store, idb, register, realFetch } = window.SHIM;
+  const LIB = window.__libs || {};
+  const P = LIB.presets || {};
+  const A = LIB.artists || {};
+  const R = LIB.recipes || {};
+  const M = LIB.methodology || {};
+  const C = LIB.compose || {};
+
+  /* ------------------------------------------------------------------ */
+  /* 常量                                                                */
+  /* ------------------------------------------------------------------ */
+
+  const NAI_IMAGE_URL = 'https://image.novelai.net/ai/generate-image';
+  const NAI_ACCOUNT_URL = 'https://image.novelai.net/user/subscription';
+  const NAI_ACCOUNT_URL_ALT = 'https://api.novelai.net/user/subscription';
+  const GITHUB_RELEASE_URL =
+    'https://api.github.com/repos/laoshenshi7788/xiaolaohustudio/releases/latest';
+
+  const APP_INFO = {
+    name: '小老虎studio · 网页版',
+    version: '1.0.0',
+    repo: 'laoshenshi7788/xiaolaohustudio',
+    author: '',
+    license: 'MIT',
+    desc: 'NovelAI 网页版出图工作站：纯前端、无后端、零数据采集',
+    flavor: 'web'
+  };
+
+  const LLM_PRESETS = [
+    { id: 'bios', label: 'BiOS · 聚合接口', baseUrl: 'https://api.runbios.ai/v1', keyHint: 'bios-…（必填）' },
+    { id: 'ollama', label: 'Ollama · 本地', baseUrl: 'http://127.0.0.1:11434/v1', keyHint: '本地可空' },
+    { id: 'vllm', label: 'vLLM · 本地', baseUrl: 'http://127.0.0.1:8000/v1', keyHint: '本地可空' },
+    { id: 'lmstudio', label: 'LM Studio · 本地', baseUrl: 'http://127.0.0.1:1234/v1', keyHint: '本地可空' },
+    { id: 'dashscope', label: '阿里云百炼', baseUrl: 'https://dashscope.aliyuncs.com/compatible-mode/v1', keyHint: 'sk-…（必填）' },
+    { id: 'siliconflow', label: '硅基流动', baseUrl: 'https://api.siliconflow.cn/v1', keyHint: 'sk-…（必填）' },
+    { id: 'custom', label: '自定义接口', baseUrl: '', keyHint: '按接口要求填' }
+  ];
+
+  const DEFAULT_CFG = {
+    backend: 'novelai',
+    backends: {},
+    apiKey: '',
+    model: 'nai-diffusion-5-full',
+    intervalSeconds: 50,
+    timeoutMs: 120000,
+    proxy: '',
+    apiToken: '',
+    llm: { enabled: false, preset: 'ollama', baseUrl: '', apiKey: '', model: '', temperature: 0.8, extraBody: null }
+  };
+
+  /* ------------------------------------------------------------------ */
+  /* 配置存取（localStorage）                                            */
+  /* ------------------------------------------------------------------ */
+
+  let cfg = Object.assign({}, DEFAULT_CFG, store.get('config', {}));
+  cfg.backends = cfg.backends && typeof cfg.backends === 'object' && !Array.isArray(cfg.backends) ? cfg.backends : {};
+  cfg.llm = Object.assign({}, DEFAULT_CFG.llm, cfg.llm || {});
+  if (!cfg.apiToken) {
+    cfg.apiToken =
+      (crypto.getRandomValues && Array.from(crypto.getRandomValues(new Uint8Array(24)))
+        .map((b) => b.toString(16).padStart(2, '0')).join('')) || String(Date.now());
+    saveCfg();
+  }
+  function saveCfg() { store.set('config', cfg); }
+
+  const proxyState = { url: '', source: '', ok: false, checkedAt: '', detail: '网页版由浏览器直连 NovelAI，无需代理' };
+
+  function configView() {
+    const key = String(cfg.apiKey || '').trim();
+    return {
+      backend: normalizeBackend(cfg.backend),
+      hasKey: !!key,
+      keyHint: key ? `${key.slice(0, 5)}••••${key.slice(-4)}` : '',
+      model: cfg.model,
+      intervalSeconds: cfg.intervalSeconds,
+      apiToken: cfg.apiToken,
+      proxy: cfg.proxy || '',
+      proxyState: Object.assign({}, proxyState),
+      publicBind: false,
+      llm: {
+        enabled: !!cfg.llm.enabled,
+        preset: cfg.llm.preset || 'custom',
+        baseUrl: cfg.llm.baseUrl,
+        model: cfg.llm.model,
+        temperature: cfg.llm.temperature,
+        hasKey: !!cfg.llm.apiKey,
+        keyHint: (LLM_PRESETS.find((p) => p.id === cfg.llm.preset) || {}).keyHint || '按接口要求填',
+        extraBody: cfg.llm.extraBody ? JSON.stringify(cfg.llm.extraBody) : ''
+      }
+    };
+  }
+
+  /* ------------------------------------------------------------------ */
+  /* 出图后端清单（与桌面版 backends.js 一致）                            */
+  /* ------------------------------------------------------------------ */
+
+  const BACKEND_FIELDS = {
+    baseUrl: { label: '服务地址 baseUrl', placeholder: '', hint: '接口根地址，末尾不要带斜杠' },
+    apiKey: { label: 'API Key / Token', placeholder: '留空表示不修改', hint: '只保存在你的浏览器 localStorage，接口只回显掩码' },
+    model: { label: '模型 / checkpoint', placeholder: '', hint: '' },
+    sampler: { label: '采样器 sampler', placeholder: '', hint: '' },
+    steps: { label: '步数 steps', placeholder: '', hint: '' },
+    cfgScale: { label: 'CFG Scale', placeholder: '', hint: '' },
+    scheduler: { label: '调度器 scheduler', placeholder: '', hint: '' },
+    size: { label: '图片尺寸 size', placeholder: '1024x1024', hint: '' }
+  };
+
+  const BACKEND_DEFAULTS = {
+    novelai: { baseUrl: 'https://image.novelai.net', apiKey: '', model: '', sampler: '', steps: '', cfgScale: '', scheduler: '', size: '' },
+    'sd-webui': { baseUrl: 'http://127.0.0.1:7860', apiKey: '', model: '', sampler: 'DPM++ 2M', steps: '28', cfgScale: '7', scheduler: '', size: '' },
+    comfyui: { baseUrl: 'http://127.0.0.1:8188', apiKey: '', model: '', sampler: 'euler', steps: '20', cfgScale: '7', scheduler: 'normal', size: '' },
+    'openai-image': { baseUrl: 'https://api.openai.com/v1', apiKey: '', model: 'dall-e-3', sampler: '', steps: '', cfgScale: '', scheduler: '', size: '' },
+    runninghub: { baseUrl: 'https://www.runninghub.ai', apiKey: '', model: '', sampler: '', steps: '', cfgScale: '', scheduler: '', size: '' },
+    banana: { baseUrl: 'https://generativelanguage.googleapis.com', apiKey: '', model: '', sampler: '', steps: '', cfgScale: '', scheduler: '', size: '' }
+  };
+
+  const BACKEND_CATALOG = [
+    {
+      id: 'novelai', label: 'NovelAI 官方', implemented: true,
+      fields: ['apiKey', 'model'],
+      source: 'docs/INTERFACES.md · A 节',
+      note: '网页版默认后端。浏览器直连 https://image.novelai.net/ai/generate-image，Bearer pst-… 鉴权，返回 zip 后在浏览器内解包。API Key 与首页「设置」共用，只存本机浏览器。'
+    },
+    {
+      id: 'sd-webui', label: 'SD WebUI（A1111 / Forge）', implemented: true,
+      fields: ['baseUrl', 'apiKey', 'model', 'sampler', 'steps', 'cfgScale'],
+      source: 'docs/INTERFACES.md · A 节',
+      note: '网页版直连需要对方服务开启跨域（CORS）。桌面版可直连本机服务，网页版大概率会被浏览器拦截，请以「测试连接」结果为准。'
+    },
+    {
+      id: 'comfyui', label: 'ComfyUI', implemented: true,
+      fields: ['baseUrl', 'model', 'sampler', 'scheduler', 'steps', 'cfgScale'],
+      source: 'docs/INTERFACES.md · A 节',
+      note: '同上：网页版需要 ComfyUI 侧允许跨域访问，否则浏览器会拦截请求。请以「测试连接」结果为准。'
+    },
+    {
+      id: 'openai-image', label: 'OpenAI 兼容图像接口（DALL·E / Grok）', implemented: true,
+      fields: ['baseUrl', 'apiKey', 'model', 'size'],
+      source: 'docs/INTERFACES.md · A 节',
+      note: 'POST {baseUrl}/v1/images/generations，取 data[0].b64_json 或 url。需要该接口允许浏览器跨域调用。'
+    },
+    {
+      id: 'runninghub', label: 'RunningHub 云端 ComfyUI（待接入）', implemented: false,
+      fields: ['baseUrl', 'apiKey', 'model'],
+      source: 'docs/INTERFACES.md · A 节',
+      note: '暂留占位，网页版未接入。'
+    },
+    {
+      id: 'banana', label: 'Banana / Gemini / Imagen（待接入）', implemented: false,
+      fields: ['baseUrl', 'apiKey', 'model'],
+      source: 'docs/INTERFACES.md · A 节',
+      note: '暂留占位，网页版未接入。'
+    }
+  ];
+  const BACKEND_IDS = BACKEND_CATALOG.map((b) => b.id);
+  const normalizeBackend = (b) => (BACKEND_IDS.includes(b) ? b : 'novelai');
+
+  function backendConf(id) {
+    const merged = Object.assign({}, BACKEND_DEFAULTS[id] || {}, (cfg.backends || {})[id] || {});
+    if (id === 'novelai') {
+      merged.baseUrl = 'https://image.novelai.net';
+      merged.apiKey = String(merged.apiKey || '').trim() || String(cfg.apiKey || '').trim();
+    }
+    return merged;
+  }
+
+  function backendsView() {
+    return {
+      backend: normalizeBackend(cfg.backend),
+      fieldDefs: BACKEND_FIELDS,
+      backends: BACKEND_CATALOG.map((b) => {
+        const c = backendConf(b.id);
+        const key = String(c.apiKey || '').trim();
+        return {
+          ...b,
+          config: { ...c, apiKey: '', hasKey: !!key, keyHint: key ? `${key.slice(0, 5)}••••${key.slice(-4)}` : '' }
+        };
+      })
+    };
+  }
+
+  /** 连通性探测：浏览器直连目标端点，CORS / 网络失败给可操作提示 */
+  async function backendTest(id) {
+    const bid = normalizeBackend(id);
+    const c = backendConf(bid);
+    const bearer = (v) => (v ? { Authorization: `Bearer ${String(v).trim()}` } : {});
+    let url = '';
+    const opts = {};
+    if (bid === 'novelai') {
+      url = NAI_ACCOUNT_URL;
+      opts.headers = bearer(c.apiKey);
+    } else if (bid === 'sd-webui') {
+      url = `${String(c.baseUrl || '').replace(/\/+$/, '')}/sdapi/v1/options`;
+    } else if (bid === 'comfyui') {
+      url = `${String(c.baseUrl || '').replace(/\/+$/, '')}/system_stats`;
+    } else if (bid === 'openai-image') {
+      const base = String(c.baseUrl || '').replace(/\/+$/, '');
+      url = /\/v1$/i.test(base) ? `${base}/models` : `${base}/v1/models`;
+      opts.headers = bearer(c.apiKey);
+    } else {
+      return { ok: false, status: 0, message: `[${bid}] 后端尚未实现（待接入）` };
+    }
+    try {
+      const r = await realFetch(url, opts);
+      if (r.status === 401 || r.status === 403) {
+        return { ok: true, status: r.status, message: `[${bid}] 服务可达，但鉴权失败（检查 Key）` };
+      }
+      return { ok: r.ok, status: r.status, message: `[${bid}] HTTP ${r.status}` };
+    } catch (err) {
+      return {
+        ok: false,
+        status: 0,
+        message: `[${bid}] 连接失败：${err.message}。网页版由浏览器直连，若对方服务未开启跨域（CORS）会被浏览器拦截。`
+      };
+    }
+  }
+
+  /* ------------------------------------------------------------------ */
+  /* 工具                                                                */
+  /* ------------------------------------------------------------------ */
+
+  const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
+  const numOr = (v, fallback, min, max) => {
+    const n = Number(v);
+    return Number.isFinite(n) ? Math.max(min, Math.min(max, n)) : fallback;
+  };
+  const shortId = () =>
+    Array.from(crypto.getRandomValues(new Uint8Array(5))).map((b) => b.toString(16).padStart(2, '0')).join('');
+
+  async function readBody(init) {
+    let raw = init && init.body;
+    if (raw && typeof raw !== 'string') {
+      try { raw = await new Response(raw).text(); } catch { raw = ''; }
+    }
+    if (!raw) return {};
+    try { return JSON.parse(raw); } catch { return {}; }
+  }
+
+  function fatalErr(msg) {
+    const e = new Error(msg);
+    e.fatal = true;
+    return e;
+  }
+
+  /* ------------------------------------------------------------------ */
+  /* 图片入库与对象 URL（/api/state 用 blob: URL 给 <img> 显示）          */
+  /* ------------------------------------------------------------------ */
+
+  let imgSeq = 0;
+  const urlCache = new Map(); // name -> objectURL
+
+  async function imageUrl(name) {
+    if (urlCache.has(name)) return urlCache.get(name);
+    const rec = await idb.getImage(name);
+    if (!rec || !rec.blob) return '';
+    const url = URL.createObjectURL(rec.blob);
+    urlCache.set(name, url);
+    return url;
+  }
+
+  /* ------------------------------------------------------------------ */
+  /* 任务队列（内存，全局单并发 + 间隔节流 + 429 退避重试）               */
+  /* ------------------------------------------------------------------ */
+
+  let jobs = [];
+  let lastRequestAt = 0;
+  let workerRunning = false;
+  const pace = { recent: [] };
+
+  function recordPace() {
+    const now = Date.now();
+    pace.recent.push(now);
+    pace.recent = pace.recent.filter((t) => now - t < 120000);
+  }
+  function measuredRate() {
+    const now = Date.now();
+    const recent = pace.recent.filter((t) => now - t < 60000);
+    if (recent.length < 2) return 0;
+    const span = (now - recent[0]) / 1000;
+    if (span < 1) return recent.length;
+    return +((recent.length / span) * 60).toFixed(1);
+  }
+  function avgIntervalSec() {
+    const r = pace.recent;
+    if (r.length < 2) return 0;
+    const span = (r[r.length - 1] - r[0]) / (r.length - 1) / 1000;
+    return +span.toFixed(1);
+  }
+  function minIntervalMs() {
+    return Math.round(Math.max(2, Math.min(600, Number(cfg.intervalSeconds) || 50)) * 1000);
+  }
+
+  function createJob(b = {}) {
+    const sizes = P.SIZE_PRESETS || [];
+    const size = sizes.find((s) => s.id === b.size) || sizes[0] || { w: 832, h: 1216 };
+    const model = String(b.model || cfg.model || 'nai-diffusion-5-full');
+    const count = Math.max(1, Math.min(20, Number(b.count) || 1));
+    const prompt = String(b.prompt || '').trim();
+    const parts = [b.artists, b.style, prompt].map((s) => String(s || '').trim()).filter(Boolean);
+
+    const job = {
+      id: shortId(),
+      createdAt: Date.now(),
+      status: 'queued',
+      count,
+      current: 0,
+      items: [],
+      error: null,
+      canceled: false,
+      source: b.source || 'ui',
+      params: {
+        prompt: parts.join(', '),
+        basePrompt: prompt,
+        artists: String(b.artists || '').trim(),
+        style: String(b.style || '').trim(),
+        negative: String(b.negative || '').trim(),
+        model,
+        width: size.w,
+        height: size.h,
+        steps: Math.max(1, Math.min(50, Number(b.steps) || 28)),
+        guidance: Math.max(0, Math.min(10, Number(b.guidance) || 5.5)),
+        sampler: String(b.sampler || 'k_euler_ancestral'),
+        noiseSchedule: String(b.noiseSchedule || 'karras'),
+        ucPreset: Number(b.ucPreset != null ? b.ucPreset : 0),
+        qualityToggle: b.qualityToggle !== false,
+        seed:
+          b.seed == null || b.seed === '' || Number.isNaN(Number(b.seed))
+            ? -1
+            : Math.min(4294967295, Math.max(0, Math.trunc(Number(b.seed)))),
+        img2imgImage: typeof b.img2imgImage === 'string' ? b.img2imgImage : '',
+        img2img: b.img2img !== false,
+        img2imgStrength: numOr(b.img2imgStrength, 0.5, 0, 5),
+        img2imgNoise: numOr(b.img2imgNoise, 0, 0, 1),
+        img2imgExtraSeed: b.img2imgExtraSeed ?? '',
+        img2imgColorCorrect: b.img2imgColorCorrect !== false,
+        img2imgAddOriginal: !!b.img2imgAddOriginal,
+        references: Array.isArray(b.references) ? b.references.slice(0, 16) : [],
+        referenceMode: b.referenceMode === 'precise' ? 'precise' : 'vibe',
+        normalizeReferences: !!b.normalizeReferences,
+        characters: Array.isArray(b.characters) ? b.characters.slice(0, 16) : [],
+        charactersNegative: Array.isArray(b.charactersNegative) ? b.charactersNegative.slice(0, 16) : [],
+        transparent: !!b.transparent,
+        skipCfgEarlySkip: !!b.skipCfgEarlySkip,
+        variationSeed: b.variationSeed ?? '',
+        cfgRescale: b.cfgRescale ?? ''
+      }
+    };
+    jobs.push(job);
+    if (jobs.length > 200) jobs = jobs.slice(-200);
+    runWorker();
+    return job;
+  }
+
+  /* ---------------- NovelAI 请求体（与桌面版 buildPayload 一致） ---------------- */
+
+  const b64Only = (v) => {
+    if (typeof v !== 'string') return '';
+    const s = v.trim();
+    if (!s) return '';
+    const m = s.match(/^data:image\/[a-zA-Z0-9.+-]+;base64,([\s\S]*)$/);
+    return (m ? m[1] : s).replace(/\s/g, '');
+  };
+
+  function charCaptions(list) {
+    return (Array.isArray(list) ? list : [])
+      .filter((c) => c && String(c.prompt || '').trim())
+      .slice(0, 16)
+      .map((c) => {
+        const item = { char_caption: String(c.prompt).trim() };
+        if (Number.isFinite(Number(c.x)) && Number.isFinite(Number(c.y))) {
+          item.centers = [{ x: numOr(c.x, 0.5, 0, 1), y: numOr(c.y, 0.5, 0, 1) }];
+        }
+        return item;
+      });
+  }
+
+  function buildPayload(p, seed) {
+    const input = (p.prompt || '').trim();
+    const negative = (p.negative || '').trim();
+    const isV3 = String(p.model).startsWith('nai-diffusion-3');
+
+    const parameters = {
+      params_version: 3,
+      width: p.width,
+      height: p.height,
+      scale: p.guidance,
+      sampler: p.sampler,
+      steps: p.steps,
+      n_samples: 1,
+      ucPreset: p.ucPreset,
+      qualityToggle: !!p.qualityToggle,
+      dynamic_thresholding: false,
+      controlnet_strength: 1,
+      legacy: false,
+      add_original_image: false,
+      cfg_rescale: 0,
+      noise_schedule: p.noiseSchedule,
+      legacy_v3_extend: false,
+      negative_prompt: negative,
+      seed
+    };
+
+    const i2i = b64Only(p.img2imgImage);
+    const useImg2Img = !!i2i && p.img2img !== false;
+    if (useImg2Img) {
+      parameters.strength = numOr(p.img2imgStrength, 0.5, 0, 5);
+      parameters.noise = numOr(p.img2imgNoise, 0, 0, 1);
+      parameters.color_correct = p.img2imgColorCorrect !== false;
+      parameters.add_original_image = !!p.img2imgAddOriginal;
+      if (p.img2imgExtraSeed != null && p.img2imgExtraSeed !== '') {
+        parameters.extra_noise_seed = Math.trunc(Number(p.img2imgExtraSeed)) || 0;
+      }
+    }
+
+    const refs = (Array.isArray(p.references) ? p.references : [])
+      .map((r) => ({ ...(r || {}), image: b64Only(r && r.image) }))
+      .filter((r) => !!r.image)
+      .slice(0, 16);
+
+    if (refs.length && p.referenceMode !== 'precise') {
+      parameters.reference_image_multiple = refs.map((r) => r.image);
+      parameters.reference_information_extracted_multiple = refs.map((r) => numOr(r.infoExtracted, 0.6, 0, 1));
+      parameters.reference_strength_multiple = refs.map((r) => numOr(r.strength, 0.5, -1, 5));
+      parameters.normalize_reference_strength_multiple = !!p.normalizeReferences;
+    } else if (refs.length && p.referenceMode === 'precise') {
+      parameters.director_reference_images = refs.map((r) => r.image);
+      parameters.director_reference_descriptions = refs.map((r) => ({
+        caption: { base_caption: String(r.caption || 'character&style'), char_captions: [] },
+        legacy_uc: false
+      }));
+      parameters.director_reference_information_extracted = refs.map((r) => numOr(r.infoExtracted, 1, 0, 1));
+      parameters.director_reference_strength_values = refs.map((r) => numOr(r.strength, 1, -5, 5));
+      parameters.director_reference_secondary_strength_values = refs.map((r) => numOr(r.secondaryStrength, 0, -5, 5));
+    }
+
+    if (p.transparent) {
+      parameters.tag_hint_transparent_background = true;
+      parameters.straight_alpha = true;
+      parameters.image_format = 'png';
+    }
+    if (p.skipCfgEarlySkip) parameters.skip_cfg_early_skip = true;
+    if (p.variationSeed != null && p.variationSeed !== '') {
+      parameters.variation_seed = Math.trunc(Number(p.variationSeed)) || 0;
+    }
+    if (p.cfgRescale != null && p.cfgRescale !== '') {
+      parameters.cfg_rescale = numOr(p.cfgRescale, 0, 0, 1);
+    }
+
+    if (!isV3) {
+      const posChars = (Array.isArray(p.characters) ? p.characters : []).filter((c) => c && c.enabled !== false);
+      const negChars = (Array.isArray(p.charactersNegative) ? p.charactersNegative : []).filter(
+        (c) => c && c.enabled !== false
+      );
+      const hasCoords = [...posChars, ...negChars].some(
+        (c) => Number.isFinite(Number(c.x)) && Number.isFinite(Number(c.y))
+      );
+      parameters.use_coords = hasCoords;
+      parameters.v4_prompt = {
+        caption: { base_caption: input, char_captions: charCaptions(posChars) },
+        use_coords: hasCoords,
+        use_order: true
+      };
+      parameters.v4_negative_prompt = {
+        caption: { base_caption: negative, char_captions: charCaptions(negChars) },
+        legacy_uc: false
+      };
+    }
+
+    return { input, model: p.model, action: useImg2Img ? 'img2img' : 'generate', parameters };
+  }
+
+  /* ---------------- 出图请求（浏览器直连 NovelAI，zip 解包） ---------------- */
+
+  async function genNovelAI(payload) {
+    const res = await realFetch(NAI_IMAGE_URL, {
+      method: 'POST',
+      headers: {
+        'Content-Type': 'application/json',
+        Authorization: `Bearer ${String(cfg.apiKey || '').trim()}`,
+        'User-Agent': 'nai-studio-web/1.0'
+      },
+      body: JSON.stringify(payload)
+    });
+    if (res.ok) {
+      const buf = await res.arrayBuffer();
+      const png = await window.NaiZip.unzipFirstImage(buf);
+      return new Blob([png], { type: 'image/png' });
+    }
+    const text = await res.text().catch(() => '');
+    let msg = text;
+    try {
+      const j = JSON.parse(text);
+      msg = j.message || j.error || text;
+    } catch {
+      /* 保持原文 */
+    }
+    if (res.status === 402) throw fatalErr(`[novelai] 点数不足：${msg}`);
+    if (res.status === 401 || res.status === 403)
+      throw fatalErr(
+        `[novelai] 鉴权失败（${res.status}）：请检查 API Key 是否为 pst- 开头的 Persistent Token`
+      );
+    if (res.status === 429) throw new Error('[novelai] 持续被限流（429），请把出图间隔调大一些再试');
+    throw new Error(`[novelai] 生成失败（${res.status}）：${String(msg).slice(0, 300)}`);
+  }
+
+  async function generateOne(job, index) {
+    const p = job.params;
+    const baseSeed = p.seed != null && p.seed >= 0 ? Math.trunc(p.seed) : Math.floor(Math.random() * 4294967295);
+    const seed = (baseSeed + index) % 4294967296;
+    const backend = normalizeBackend(cfg.backend);
+
+    if (backend !== 'novelai') {
+      throw fatalErr(
+        `[${backend}] 网页版暂未接入该后端（浏览器直连大概率跨域受限）。请切回 NovelAI 官方后端出图。`
+      );
+    }
+
+    let attempt = 0;
+    const maxAttempts = 6;
+    while (attempt < maxAttempts) {
+      if (job.canceled) return null;
+      attempt++;
+      const gap = Date.now() - lastRequestAt;
+      const wait = minIntervalMs() - gap;
+      if (wait > 0) await sleep(wait);
+      if (job.canceled) return null;
+      lastRequestAt = Date.now();
+      recordPace();
+
+      const payload = buildPayload(p, seed);
+      let blob;
+      try {
+        blob = await genNovelAI(payload);
+      } catch (err) {
+        const netish = err instanceof TypeError; // fetch 的 CORS / 网络错误都是 TypeError
+        if (err.fatal || attempt >= maxAttempts || (netish && attempt >= 2)) throw err;
+        await sleep(err.status === 429 ? 15000 : netish ? 1500 * attempt : 2500 * attempt);
+        continue;
+      }
+
+      const file = `img-${Date.now()}-${imgSeq++}.png`;
+      await idb.putImage(file, blob, {
+        prompt: payload.input,
+        model: p.model,
+        seed,
+        createdAt: Date.now(),
+        width: p.width,
+        height: p.height,
+        jobId: job.id
+      });
+      return { file, name: file, seed, backend, at: Date.now() };
+    }
+    throw new Error(`[${backend}] 生成失败：重试次数用尽`);
+  }
+
+  async function preflight() {
+    if (normalizeBackend(cfg.backend) !== 'novelai') return;
+    if (!String(cfg.apiKey || '').trim()) throw fatalErr('未配置 API Key，点右上角「设置」填入');
+    let res;
+    try {
+      res = await realFetch(NAI_ACCOUNT_URL, {
+        headers: { Authorization: `Bearer ${String(cfg.apiKey || '').trim()}` }
+      });
+    } catch (err) {
+      throw fatalErr(
+        `连不上 NovelAI（${err.message}）。网页版由浏览器直连，请确认网络可访问 image.novelai.net，或检查浏览器代理/扩展是否拦截。`
+      );
+    }
+    if (res.status === 401 || res.status === 403) {
+      throw fatalErr('API Key 无效或已过期。请到 novelai.net → Settings → Account → Get Persistent API Token 重新获取。');
+    }
+  }
+
+  async function runWorker() {
+    if (workerRunning) return;
+    workerRunning = true;
+    try {
+      for (;;) {
+        const job = jobs.find((j) => j.status === 'queued');
+        if (!job) break;
+        if (normalizeBackend(cfg.backend) === 'novelai' && !String(cfg.apiKey || '').trim()) {
+          job.status = 'error';
+          job.error = '未配置 API Key';
+          continue;
+        }
+        job.status = 'running';
+        try {
+          await preflight();
+          for (let i = 0; i < job.count; i++) {
+            if (job.canceled) break;
+            job.current = i + 1;
+            const item = await generateOne(job, i);
+            if (item) {
+              job.items.push(item);
+              // 出图统计（shim-gallery 提供写入口，未加载时静默跳过）
+              const sr = window.SHIM.statsRecorder;
+              if (sr && sr.recordSuccess) sr.recordSuccess();
+            }
+          }
+          job.status = job.canceled ? 'canceled' : 'done';
+        } catch (err) {
+          job.status = 'error';
+          job.error = err.message;
+          // 失败明细写进统计账本（shim-gallery 提供写入口）
+          const sr = window.SHIM.statsRecorder;
+          if (sr && sr.recordFail) sr.recordFail(job, err.message, job.source);
+          if (err.fatal) {
+            for (const q of jobs) {
+              if (q.status === 'queued') {
+                q.status = 'error';
+                q.error = '前序任务致命错误，已中止';
+              }
+            }
+          }
+        } finally {
+          job.finishedAt = Date.now();
+        }
+      }
+    } finally {
+      workerRunning = false;
+    }
+  }
+
+  /* ------------------------------------------------------------------ */
+  /* /api/state 响应（结构对齐 server.js）                               */
+  /* ------------------------------------------------------------------ */
+
+  async function stateView() {
+    const list = [];
+    for (const j of jobs.slice(-60)) {
+      const items = [];
+      for (const it of j.items || []) {
+        items.push({
+          file: (await imageUrl(it.name)) || `/images/${it.name}`,
+          name: it.name,
+          seed: it.seed,
+          backend: it.backend,
+          at: it.at
+        });
+      }
+      list.push({
+        id: j.id,
+        status: j.status,
+        count: j.count,
+        current: j.current || 0,
+        items,
+        error: j.error || null,
+        createdAt: j.createdAt,
+        params: {
+          model: j.params.model,
+          width: j.params.width,
+          height: j.params.height,
+          steps: j.params.steps,
+          guidance: j.params.guidance,
+          sampler: j.params.sampler,
+          prompt: j.params.prompt,
+          negative: j.params.negative,
+          artists: j.params.artists,
+          style: j.params.style
+        }
+      });
+    }
+
+    const queued = jobs.filter((j) => j.status === 'queued').length;
+    const running = jobs.find((j) => j.status === 'running');
+    const totalImages = jobs.reduce((n, j) => n + (j.items ? j.items.length : 0), 0);
+
+    return {
+      jobs: list,
+      queue: {
+        queued,
+        running: running ? { id: running.id, current: running.current || 0, count: running.count } : null,
+        total: totalImages,
+        failed: jobs.filter((j) => j.status === 'error').length,
+        rate: measuredRate(),
+        avgIntervalSec: avgIntervalSec(),
+        intervalMs: minIntervalMs()
+      }
+    };
+  }
+
+  function publicJob(j) {
+    return {
+      id: j.id,
+      status: j.status,
+      error: j.error || null,
+      source: j.source || 'ui',
+      createdAt: j.createdAt,
+      finishedAt: j.finishedAt || null,
+      count: j.count,
+      done: (j.items || []).length,
+      params: j.params,
+      images: (j.items || []).map((it) => ({
+        url: `/images/${it.name}`,
+        absoluteUrl: `/images/${it.name}`,
+        seed: it.seed
+      }))
+    };
+  }
+
+  /* ------------------------------------------------------------------ */
+  /* 编排（/api/auto）：复用 lib-bundle 的 compose 浏览器适配层            */
+  /* ------------------------------------------------------------------ */
+
+  const ARTISTS = A.CATALOG || [];
+  const STYLES = [...new Set([...(A.STYLE_GROUPS || []), ...ARTISTS.map((a) => a.style)])];
+  const RECIPES = R.RECIPES || [];
+  const findRecipe = (id) =>
+    RECIPES.find((r) => r.id === String(id || '').trim()) ||
+    RECIPES.find((r) => r.name === String(id || '').trim()) ||
+    null;
+  const recipeBrief = (r) => ({
+    id: r.id,
+    name: r.name,
+    category: r.category,
+    model: r.model,
+    note: r.note,
+    artistCount: (r.artists || []).length,
+    artists: (r.artists || []).map((a) => a.tag)
+  });
+  const DEFAULT_NEGATIVE = M.NEGATIVE ? M.NEGATIVE.base : '';
+  const buildFromRecipe = (rec, subject) => {
+    const s = String(subject || '').trim();
+    const base = String(rec.prompt || '').replace(/[,\s]+$/, '');
+    return { prompt: s ? `${base}, ${s}` : base, negative: rec.negative || DEFAULT_NEGATIVE };
+  };
+
+  /* ---------------- LLM（OpenAI 兼容接口，浏览器直连） ---------------- */
+
+  const normalizeBaseUrl = C.normalizeBaseUrl || ((raw) => {
+    let base = String(raw || '').trim().replace(/\/+$/, '');
+    if (!base) throw new Error('未配置 LLM 接口地址');
+    if (!/^https?:\/\//i.test(base)) throw new Error('接口地址要以 http:// 或 https:// 开头');
+    if (!/\/v\d+$/i.test(base) && !/\/api\//i.test(base)) base += '/v1';
+    return base;
+  });
+
+  /** 本地服务 CORS 失败时的可操作提示（Ollama / LM Studio 各有开关） */
+  function localCorsHint(url) {
+    const m = String(url || '').match(/^https?:\/\/(127\.0\.0\.1|localhost|\[::1\])(?::(\d+))?/i);
+    if (!m) return '';
+    const port = m[2] || '';
+    if (port === '11434') {
+      return '这是本地 Ollama：请设置环境变量 OLLAMA_ORIGINS=* 后重启 Ollama（Windows 可执行 setx OLLAMA_ORIGINS "*" 再重开）';
+    }
+    if (port === '1234') {
+      return '这是本地 LM Studio：请在 Developer / 服务设置里打开「Enable CORS」开关后重试';
+    }
+    return '本地服务需开启跨域（CORS）才允许网页访问';
+  }
+
+  const libFriendlyFetchError = C.friendlyFetchError || ((e, url) => {
+    const msg = String((e && e.message) || e || '未知错误');
+    if (/Failed to fetch/i.test(msg)) {
+      return `浏览器拦截了请求（CORS 跨域或网络不可达）：${url}。本地接口需允许跨域，或改用支持 CORS 的云端接口`;
+    }
+    return msg;
+  });
+
+  // 浏览器里 CORS / 网络失败统一抛 TypeError('Failed to fetch')，lib 版只认 node 的
+  // 'fetch failed'，这里包一层并附上本地服务（Ollama / LM Studio）的开关提示
+  const friendlyFetchError = (e, url) => {
+    const msg = String((e && e.message) || e || '未知错误');
+    if (/Failed to fetch|fetch failed/i.test(msg)) {
+      const hint = localCorsHint(url);
+      return `浏览器拦截了请求（CORS 跨域或网络不可达）：${url}。${hint ? hint + '；' : ''}云端接口需允许跨域，否则请改用桌面版`;
+    }
+    return libFriendlyFetchError(e, url);
+  };
+
+  async function resolveModel(base, llm) {
+    if (llm.model && String(llm.model).trim()) return String(llm.model).trim();
+    // 不走 lib 的 resolveModel：它用原生 fetch 且报错不带 CORS 提示，这里用 realFetch 保证文案一致
+    const headers = llm.apiKey ? { Authorization: `Bearer ${llm.apiKey}` } : {};
+    const r = await realFetch(`${base}/models`, { headers }).catch((e) => {
+      throw new Error(friendlyFetchError(e, base));
+    });
+    if (!r.ok) throw new Error(`没填模型名，且接口模型列表返回 ${r.status}；请到设置里点「拉取模型」`);
+    const d = await r.json();
+    const model = ((d && d.data) || []).map((x) => x && (x.id || x.name)).find(Boolean);
+    if (!model) throw new Error('接口没返回任何模型，请在设置里点「拉取模型」并选一个');
+    return String(model);
+  }
+
+  async function llmChat(llm, messages, opts = {}) {
+    const base = normalizeBaseUrl(llm.baseUrl);
+    const model = await resolveModel(base, llm);
+    const body = {
+      model,
+      messages,
+      temperature: typeof llm.temperature === 'number' ? llm.temperature : 0.8,
+      max_tokens: opts.maxTokens || 900,
+      stream: false
+    };
+    if (opts.json) body.response_format = { type: 'json_object' };
+    if (llm.extraBody && typeof llm.extraBody === 'object') Object.assign(body, llm.extraBody);
+    const headers = { 'Content-Type': 'application/json' };
+    if (llm.apiKey) headers.Authorization = `Bearer ${llm.apiKey}`;
+    let res;
+    try {
+      res = await realFetch(`${base}/chat/completions`, { method: 'POST', headers, body: JSON.stringify(body) });
+    } catch (e) {
+      throw new Error(friendlyFetchError(e, base));
+    }
+    if (!res.ok) {
+      const t = await res.text().catch(() => '');
+      throw new Error(`接口返回 ${res.status}：${t.slice(0, 240)}`);
+    }
+    const data = await res.json();
+    const msg = data.choices && data.choices[0] && data.choices[0].message;
+    let content = (msg && msg.content) || '';
+    if (!content && msg && msg.reasoning_content) content = msg.reasoning_content;
+    return content;
+  }
+
+  async function discoverModels(llm) {
+    const base = normalizeBaseUrl(llm.baseUrl);
+    const headers = llm.apiKey ? { Authorization: `Bearer ${llm.apiKey}` } : {};
+    const attempts = [];
+    const tryFetch = async (url) => {
+      try {
+        const r = await realFetch(url, { headers });
+        const text = await r.text().catch(() => '');
+        let data = null;
+        try { data = JSON.parse(text); } catch { /* 非 JSON */ }
+        return { ok: r.ok, status: r.status, data, text: text.slice(0, 160) };
+      } catch (e) {
+        return { ok: false, status: 0, error: friendlyFetchError(e, url) };
+      }
+    };
+
+    const a = await tryFetch(`${base}/models`);
+    if (a.ok && a.data) {
+      const models = (a.data.data || []).map((x) => x && (x.id || x.name)).filter(Boolean);
+      if (models.length) return { models, source: 'openai', baseUrl: base, attempts };
+      attempts.push({ source: 'openai', status: a.status, detail: '接口返回了空列表' });
+    } else {
+      attempts.push({ source: 'openai', status: a.status, detail: a.error || a.text || `HTTP ${a.status}` });
+    }
+
+    const origin = base.replace(/\/v\d+$/, '');
+    const b = await tryFetch(`${origin}/api/tags`);
+    if (b.ok && b.data) {
+      const models = (b.data.models || []).map((x) => x && x.name).filter(Boolean);
+      if (models.length) return { models, source: 'ollama', baseUrl: origin + '/v1', attempts };
+      attempts.push({ source: 'ollama', status: b.status, detail: '接口返回了空列表' });
+    } else {
+      attempts.push({ source: 'ollama', status: b.status, detail: b.error || b.text || `HTTP ${b.status}` });
+    }
+    throw Object.assign(new Error('没拉到模型列表'), { attempts, baseUrl: base });
+  }
+
+  /* ------------------------------------------------------------------ */
+  /* 路由注册                                                            */
+  /* ------------------------------------------------------------------ */
+
+  // ---------- bootstrap / app-info ----------
+
+  register('GET', '/api/bootstrap', () => ({
+    config: configView(),
+    presets: {
+      styles: P.STYLE_PRESETS || [],
+      templates: P.PROMPT_TEMPLATES || [],
+      negatives: P.NEGATIVE_PRESETS || [],
+      models: P.MODELS || [],
+      sizes: P.SIZE_PRESETS || [],
+      styleGroups: STYLES,
+      artistCount: ARTISTS.length,
+      llmPresets: LLM_PRESETS
+    }
+  }));
+
+  register('GET', '/api/app-info', () => APP_INFO);
+
+  // ---------- state ----------
+
+  register('GET', '/api/state', () => stateView());
+
+  // ---------- config ----------
+
+  register('GET', '/api/config', () => ({ config: configView() }));
+
+  register('POST', '/api/config', (init) => {
+    const b = readBodySync(init);
+    const { apiKey, model, intervalSeconds, llm, proxy } = b;
+    if (typeof apiKey === 'string') cfg.apiKey = apiKey.trim();
+    if (typeof model === 'string' && model) cfg.model = model;
+    if (typeof proxy === 'string') cfg.proxy = proxy.trim();
+    if (intervalSeconds != null) {
+      cfg.intervalSeconds = Math.max(2, Math.min(600, Number(intervalSeconds) || DEFAULT_CFG.intervalSeconds));
+    }
+    if (llm && typeof llm === 'object') {
+      if (typeof llm.enabled === 'boolean') cfg.llm.enabled = llm.enabled;
+      if (typeof llm.preset === 'string' && LLM_PRESETS.some((p) => p.id === llm.preset)) cfg.llm.preset = llm.preset;
+      if (typeof llm.baseUrl === 'string') cfg.llm.baseUrl = llm.baseUrl.trim();
+      if (typeof llm.model === 'string') cfg.llm.model = llm.model.trim();
+      if (typeof llm.apiKey === 'string' && llm.apiKey.trim()) cfg.llm.apiKey = llm.apiKey.trim();
+      if (llm.clearApiKey) cfg.llm.apiKey = '';
+      if (llm.temperature != null) {
+        cfg.llm.temperature = Math.max(0, Math.min(2, Number(llm.temperature) || 0.8));
+      }
+      if (llm.extraBody !== undefined) {
+        const raw = String(llm.extraBody || '').trim();
+        if (!raw) {
+          cfg.llm.extraBody = null;
+        } else {
+          try {
+            cfg.llm.extraBody = JSON.parse(raw);
+          } catch {
+            return bad(400, 'LLM 额外参数不是合法 JSON');
+          }
+        }
+      }
+    }
+    saveCfg();
+    return { config: configView() };
+  });
+
+  // ---------- jobs ----------
+
+  register('POST', '/api/jobs', (init) => {
+    const b = readBodySync(init);
+    if (normalizeBackend(cfg.backend) === 'novelai' && !String(cfg.apiKey || '').trim()) {
+      return bad(400, '请先在设置里填入 NovelAI API Key');
+    }
+    const prompt = String(b.prompt || '').trim();
+    if (!prompt) return bad(400, '提示词不能为空');
+    const job = createJob(b);
+    return { id: job.id, prompt: job.params.prompt };
+  });
+
+  register('GET', '/api/jobs/:id', (init, params) => {
+    const j = jobs.find((x) => x.id === params.id);
+    if (!j) return bad(404, '任务不存在');
+    return { job: publicJob(j) };
+  });
+
+  register('POST', '/api/jobs/:id/cancel', (init, params) => {
+    const job = jobs.find((j) => j.id === params.id);
+    if (!job) return bad(404, '任务不存在');
+    job.canceled = true;
+    if (job.status === 'queued') job.status = 'canceled';
+    return { id: job.id, status: job.status };
+  });
+
+  // ---------- auto（一句话编排 → 入队） ----------
+
+  register('POST', '/api/auto', async (init) => {
+    const b = await readBody(init);
+    if (normalizeBackend(cfg.backend) === 'novelai' && !String(cfg.apiKey || '').trim()) {
+      return bad(400, '未配置 NovelAI API Key');
+    }
+    const { idea, styleHint, useLLM, count, size, steps, guidance, seed, model, recipeId, subject } = b;
+    if (!idea && !recipeId) return bad(400, 'idea 或 recipeId 至少要给一个');
+
+    let prompt, negative, source, extra = {};
+
+    if (recipeId) {
+      const rec = findRecipe(recipeId);
+      if (!rec) return bad(404, '配方不存在');
+      const built = buildFromRecipe(rec, subject || (idea && C.ideaToSubject ? C.ideaToSubject(idea) : ''));
+      prompt = built.prompt;
+      negative = built.negative;
+      source = 'recipe';
+      extra = { recipe: recipeBrief(rec) };
+    } else {
+      const r = await C.compose({
+        llm: cfg.llm,
+        idea: String(idea).trim(),
+        catalog: ARTISTS,
+        styleHint: styleHint || '',
+        useLLM: useLLM !== false,
+        model: model || cfg.model
+      });
+      // LLM 接口跨域被浏览器拦截时：给出明确人话（本地模型附开关提示），不再静默退化为规则兜底
+      if (r.source === 'fallback' && r.error && /Failed to fetch|CORS|跨域|浏览器拦截/i.test(r.error)) {
+        const hint = localCorsHint(cfg.llm && cfg.llm.baseUrl);
+        return bad(502, hint
+          ? `本地模型接口不允许跨域：${hint}`
+          : '该接口不允许浏览器跨域：请让接口服务开启 CORS，或改用桌面版');
+      }
+      prompt = r.prompt;
+      negative = r.negative;
+      source = r.source === 'llm' ? 'llm' : 'fallback';
+      extra = {
+        error: r.error || null,
+        droppedArtists: r.dropped,
+        warnings: r.warnings,
+        plan: r.plan
+      };
+    }
+
+    const job = createJob({
+      prompt,
+      artists: '',
+      style: '',
+      negative,
+      model,
+      size,
+      count,
+      steps,
+      guidance,
+      seed,
+      qualityToggle: false,
+      source
+    });
+
+    return {
+      jobId: job.id,
+      source,
+      ...extra,
+      prompt: job.params.prompt,
+      negative,
+      count: job.count
+    };
+  });
+
+  // ---------- backends ----------
+
+  register('GET', '/api/backends', () => backendsView());
+
+  const saveBackendsHandler = (init) => {
+    const b = readBodySync(init);
+    if (typeof b.backend === 'string') {
+      const next = b.backend.trim();
+      if (!BACKEND_IDS.includes(next)) return bad(400, `未知后端：${next}`);
+      cfg.backend = next;
+    }
+    if (b.backends && typeof b.backends === 'object' && !Array.isArray(b.backends)) {
+      for (const [id, patch] of Object.entries(b.backends)) {
+        if (!BACKEND_IDS.includes(id) || !patch || typeof patch !== 'object') continue;
+        const next = { ...(cfg.backends[id] || {}) };
+        for (const [k, v] of Object.entries(patch)) {
+          if (k === 'clearApiKey') {
+            if (v === true) next.apiKey = '';
+            continue;
+          }
+          if (k === 'apiKey') {
+            // 空串表示「不修改」，避免前端读不到完整密钥时误清空
+            if (typeof v === 'string' && v.trim()) next.apiKey = v.trim();
+            continue;
+          }
+          if (k in BACKEND_FIELDS) next[k] = typeof v === 'string' ? v.trim() : v;
+        }
+        cfg.backends[id] = next;
+        // novelai 的 key 与首页设置共用一份，避免两处不一致
+        if (id === 'novelai' && typeof patch.apiKey === 'string' && patch.apiKey.trim()) {
+          cfg.apiKey = patch.apiKey.trim();
+        }
+      }
+    }
+    saveCfg();
+    return backendsView();
+  };
+  // app.js 用 PUT，/backends 页可能用 POST，两条都注册
+  register('PUT', '/api/backends', saveBackendsHandler);
+  register('POST', '/api/backends', saveBackendsHandler);
+
+  register('POST', '/api/backends/test', async (init) => {
+    const b = readBodySync(init);
+    const id = normalizeBackend((b && b.backend) || cfg.backend);
+    const r = await backendTest(id);
+    return { reachable: r.ok, status: r.status, message: r.message };
+  });
+
+  // ---------- account ----------
+
+  register('GET', '/api/account', async () => {
+    const key = String(cfg.apiKey || '').trim();
+    if (!key) return bad(400, '未配置 API Key');
+
+    const headers = { Authorization: `Bearer ${key}`, 'User-Agent': 'nai-studio-web/1.0' };
+    // 先用 OPTIONS 预检 CORS；不通再试备用域名；都不通回 mock（前端能渲染，注明受限）
+    const probe = async (url) => {
+      try {
+        await realFetch(url, { method: 'OPTIONS', headers: {} });
+        return true;
+      } catch {
+        return false;
+      }
+    };
+    let url = NAI_ACCOUNT_URL_ALT;
+    if (!(await probe(url))) {
+      if (await probe(NAI_ACCOUNT_URL)) url = NAI_ACCOUNT_URL;
+      else {
+        return {
+          tier: 3,
+          anlas: 0,
+          mock: true,
+          restricted: true,
+          note: '浏览器跨域受限，订阅信息为模拟数据；出图链路不受影响（image.novelai.net 已放行 CORS）'
+        };
+      }
+    }
+
+    try {
+      const r = await realFetch(url, { headers });
+      if (!r.ok) return bad(r.status, `校验失败（${r.status}）`);
+      const data = await r.json();
+      const t = data.trainingStepsLeft || {};
+      const anlas = (t.fixedTrainingStepsLeft || 0) + (t.purchasedTrainingSteps || 0);
+      return { tier: data.tier, anlas };
+    } catch (e) {
+      return {
+        tier: 3,
+        anlas: 0,
+        mock: true,
+        restricted: true,
+        note: `浏览器直连失败（${e.message}），订阅信息为模拟数据；出图链路不受影响`
+      };
+    }
+  });
+
+  // ---------- LLM ----------
+
+  register('GET', '/api/llm/models', async () => {
+    try {
+      const d = await discoverModels(cfg.llm);
+      return { ...d, current: cfg.llm.model || '' };
+    } catch (e) {
+      return {
+        models: [], source: '', baseUrl: '', current: cfg.llm.model || '',
+        error: e.message, attempts: e.attempts || []
+      };
+    }
+  });
+
+  const llmTestHandler = async () => {
+    const steps = [];
+    let models = [];
+
+    let base = '';
+    try {
+      base = normalizeBaseUrl(cfg.llm.baseUrl);
+      steps.push({ name: '接口地址', ok: true, detail: base });
+    } catch (e) {
+      steps.push({ name: '接口地址', ok: false, detail: e.message });
+      return { passed: false, steps, model: '' };
+    }
+
+    try {
+      const d = await discoverModels(cfg.llm);
+      models = d.models;
+      steps.push({
+        name: '模型列表', ok: true,
+        detail: `${d.source === 'ollama' ? 'Ollama 原生接口' : 'OpenAI 接口'} · 发现 ${models.length} 个模型`
+      });
+    } catch (e) {
+      steps.push({ name: '模型列表', ok: false, warn: true, detail: e.message, attempts: e.attempts });
+    }
+
+    const chosen = String(cfg.llm.model || '').trim() || models[0] || '';
+    if (!chosen) {
+      steps.push({ name: '对话请求', ok: false, detail: '没有可用模型，先点「拉取模型」' });
+      return { passed: false, steps, model: '', models };
+    }
+    if (models.length && !models.includes(chosen)) {
+      steps.push({ name: '模型名', ok: false, warn: true, detail: `「${chosen}」不在接口列表里，仍会尝试；失败请重选` });
+    }
+
+    try {
+      const reply = await llmChat(cfg.llm, [{ role: 'user', content: '只回复两个字：可用' }], {
+        maxTokens: 32
+      });
+      steps.push({
+        name: '对话请求', ok: true,
+        detail: `${chosen} · ${String(reply).replace(/\s+/g, ' ').slice(0, 80)}`
+      });
+    } catch (e) {
+      steps.push({ name: '对话请求', ok: false, detail: e.message });
+    }
+
+    const passed = steps.filter((s) => !s.warn).every((s) => s.ok);
+    return { passed, steps, model: chosen, models: models.slice(0, 100) };
+  };
+  // server.js 用 GET；分片约定 POST，两条都注册
+  register('GET', '/api/llm/test', llmTestHandler);
+  register('POST', '/api/llm/test', llmTestHandler);
+
+  // ---------- update-check ----------
+
+  register('GET', '/api/update-check', async () => {
+    if (!APP_INFO.repo) return { configured: false, current: APP_INFO.version };
+    try {
+      const r = await realFetch(GITHUB_RELEASE_URL, {
+        headers: { 'User-Agent': 'xiaolaohu-studio-web', Accept: 'application/vnd.github+json' }
+      });
+      if (!r.ok) return { configured: true, ok: false, status: r.status, current: APP_INFO.version };
+      const j = await r.json();
+      const latest = String(j.tag_name || '').replace(/^v/i, '');
+      return {
+        configured: true,
+        ok: true,
+        current: APP_INFO.version,
+        latest,
+        hasUpdate: !!latest && latest !== APP_INFO.version,
+        url: j.html_url || '',
+        notes: (j.body || '').slice(0, 1200),
+        publishedAt: j.published_at || ''
+      };
+    } catch (e) {
+      return { configured: true, ok: false, error: e.message, current: APP_INFO.version };
+    }
+  });
+
+  // ---------- 杂项 ----------
+
+  register('GET', '/api/health', () => ({ up: true }));
+
+  // 桌面版：把生成的图登记为画风预设封面（写 cover-preset-<id>.png）。网页版无文件系统，空实现。
+  register('POST', '/api/preset-cover', () => ({ cover: '', created: false }));
+
+  // 删除一张图：从 IndexedDB 移除，并从任务 items 里摘掉（作品墙不再显示）
+  register('DELETE', '/api/images/:name', async (init, params) => {
+    const name = String(params.name || '');
+    if (!/^[\w.-]+\.png$/.test(name)) return bad(400, '非法文件名');
+    await idb.deleteImage(name);
+    if (urlCache.has(name)) {
+      try { URL.revokeObjectURL(urlCache.get(name)); } catch { /* ignore */ }
+      urlCache.delete(name);
+    }
+    for (const j of jobs) {
+      const idx = (j.items || []).findIndex((it) => it.name === name);
+      if (idx >= 0) {
+        j.items.splice(idx, 1);
+        break;
+      }
+    }
+    return {};
+  });
+
+  /* ------------------------------------------------------------------ */
+  /* 内部工具：同步读 body（config / backends 等 handler 是同步的）       */
+  /* ------------------------------------------------------------------ */
+
+  function readBodySync(init) {
+    const raw = init && init.body;
+    if (typeof raw !== 'string' || !raw) return {};
+    try { return JSON.parse(raw); } catch { return {}; }
+  }
+})();

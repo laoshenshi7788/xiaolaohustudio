@@ -1,0 +1,190 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1.0" />
+<title>数据管理 · 小老虎studio</title>
+<link rel="icon" href="./logo-64.png" />
+<link rel="stylesheet" href="./style.css" />
+<style>
+  body.page { overflow: auto; display: block; background: var(--bg); }
+  .wrap { max-width: 760px; margin: 0 auto; padding: 0 20px 80px; }
+  .page-head { position: sticky; top: 0; z-index: 20; backdrop-filter: blur(14px);
+    background: rgba(9,9,12,.88); border-bottom: 1px solid var(--line); }
+  .page-head-inner { max-width: 760px; margin: 0 auto; padding: 0 20px; height: 54px;
+    display: flex; align-items: center; gap: 10px; }
+  .page-head b { font-family: "Songti SC", Georgia, serif; font-size: 15px; }
+  .nav { display: flex; gap: 4px; margin-left: auto; }
+  .nav a { font-size: 12.5px; color: var(--muted); text-decoration: none; padding: 6px 10px; border-radius: 8px; }
+  .nav a:hover { color: var(--text); background: #1a1a21; }
+  .nav a.on { color: var(--gold); background: var(--gold-soft); }
+
+  .hero { padding: 26px 0 20px; }
+  .hero h1 { font-family: "Songti SC", Georgia, serif; font-size: 22px; font-weight: 600; }
+  .hero p { font-size: 12.5px; color: var(--muted); margin-top: 6px; line-height: 1.8; }
+  .hero b { color: var(--gold); font-weight: 600; }
+
+  .card { border: 1px solid var(--line); border-radius: 12px; background: #0d0d11; padding: 15px 16px; margin-bottom: 12px; }
+  .card h4 { font-size: 12.5px; color: var(--gold); letter-spacing: .4px; margin-bottom: 10px; }
+  .card p.note { font-size: 11.5px; color: var(--dim); line-height: 1.9; margin-bottom: 12px; }
+  .card p.note code { color: var(--gold); font-family: ui-monospace, monospace; }
+
+  .btns { display: flex; gap: 8px; flex-wrap: wrap; align-items: center; }
+  .result { margin-top: 10px; font-size: 12px; color: var(--muted); line-height: 1.8; }
+  .result.new { color: var(--gold); }
+  .result.err { color: #e6a196; }
+
+  .ov { display: flex; gap: 8px; flex-wrap: wrap; margin-bottom: 4px; }
+  .ov div { font-size: 12px; color: var(--muted); line-height: 1.7; padding: 7px 12px;
+    background: #121218; border-radius: 8px; border: 1px solid var(--line); }
+  .ov b { color: var(--gold); font-size: 14px; margin-right: 4px; }
+
+  input[type="file"] { font-size: 12px; color: var(--muted); max-width: 300px; }
+  input[type="file"]::file-selector-button {
+    background: #16161d; color: var(--text); border: 1px solid var(--line-2);
+    border-radius: 8px; padding: 5px 10px; margin-right: 8px; cursor: pointer; font-size: 12px; }
+  #importName { font-size: 11.5px; color: var(--dim); }
+  body.embedded .wrap { padding-top: 0; }
+</style>
+</head>
+<body class="page">
+<style id="siteNavStyle">
+  .site-nav {
+    position: relative; z-index: 30; flex: 0 0 auto;
+    display: flex; align-items: center; gap: 2px;
+    height: 42px; padding: 0 12px;
+    overflow-x: auto; overflow-y: hidden; white-space: nowrap;
+    background: rgba(9,9,12,.94); border-bottom: 1px solid var(--line);
+    scrollbar-width: thin; scrollbar-color: var(--line-2) transparent;
+  }
+  .site-nav::-webkit-scrollbar { height: 4px; }
+  .site-nav::-webkit-scrollbar-thumb { background: var(--line-2); border-radius: 4px; }
+  .site-nav::-webkit-scrollbar-track { background: transparent; }
+  .site-nav .sn-brand {
+    flex: 0 0 auto; display: inline-flex; align-items: center; gap: 7px;
+    margin-right: 10px; padding-right: 12px; border-right: 1px solid var(--line);
+    color: var(--gold); font: 600 13px/1 "Songti SC", Georgia, serif;
+    letter-spacing: .5px; text-decoration: none;
+  }
+  .site-nav .sn-brand img { width: 20px; height: 20px; border-radius: 5px; object-fit: cover; }
+  .site-nav a.sn-link {
+    flex: 0 0 auto; color: var(--muted); text-decoration: none;
+    font-size: 12.5px; line-height: 1.4; padding: 5px 9px; border-radius: 8px;
+  }
+  .site-nav a.sn-link:hover { color: var(--text); background: var(--panel-2); }
+  .site-nav a.sn-link.on { color: var(--gold); background: var(--gold-soft); }
+  .site-nav a.sn-plaza { color: var(--gold-dim); }
+  body.embedded .site-nav, html.embedded .site-nav, .site-nav[hidden] { display: none !important; }
+</style>
+<nav class="site-nav" id="siteNav" aria-label="站点导航">
+  <a class="sn-brand" href="./index.html"><img src="./logo-64.png" alt="" />小老虎studio</a>
+  <a class="sn-link" data-nav="/" href="./index.html">出图台</a>
+  <a class="sn-link" data-nav="/artists" href="./artists.html">画师库</a>
+  <a class="sn-link" data-nav="/inspire" href="./inspire.html">灵感</a>
+  <a class="sn-link" data-nav="/recipes" href="./recipes.html">配方</a>
+  <a class="sn-link" data-nav="/vocab" href="./vocab.html">词库</a>
+  <a class="sn-link" data-nav="/gallery" href="./gallery.html">图库</a>
+  <a class="sn-link sn-plaza" href="https://xiaolaohustudio.cc.cd" target="_blank" rel="noopener">广场</a>
+  <a class="sn-link" data-nav="/inspect" href="./inspect.html">逆向</a>
+  <a class="sn-link" data-nav="/agent" href="./agent.html">助手</a>
+  <a class="sn-link" data-nav="/backends" href="./backends.html">出图后端</a>
+  <a class="sn-link" data-nav="/stats" href="./stats.html">统计</a>
+  <a class="sn-link" data-nav="/io" href="./io.html">数据</a>
+  <a class="sn-link" data-nav="/about" href="./about.html">关于</a>
+</nav>
+<script>
+(function () {
+  var nav = document.getElementById('siteNav');
+  if (!nav) return;
+  if (new URLSearchParams(location.search).has('embed')) {
+    nav.hidden = true;
+    document.documentElement.classList.add('embedded');
+    document.body.classList.add('embedded');
+  }
+  var path = location.pathname.replace(/\/+$/, '') || '/';
+  if (/\/io(\.html)?$/.test(path)) path = '/io';
+  var links = nav.querySelectorAll('a.sn-link[data-nav]');
+  for (var i = 0; i < links.length; i++) {
+    var hit = links[i].getAttribute('data-nav') === path;
+    links[i].classList.toggle('on', hit);
+    if (hit) links[i].setAttribute('aria-current', 'page');
+    else links[i].removeAttribute('aria-current');
+  }
+})();
+</script>
+
+<div class="page-head">
+  <div class="page-head-inner">
+    <img src="./logo-64.png" alt="" style="width:24px;height:24px;border-radius:6px;object-fit:cover" />
+    <b>小老虎studio</b>
+    <div class="nav">
+      <a href="./index.html">出图</a>
+      <a href="./gallery.html">图库</a>
+      <a href="./io.html" class="on">数据</a>
+      <a href="./about.html">关于</a>
+    </div>
+  </div>
+</div>
+
+<div class="wrap">
+  <div class="hero">
+    <h1>数据管理</h1>
+    <p>网页版的所有数据（图片 + 设置）都存在<b>你自己的浏览器</b>里（localStorage + IndexedDB），
+      服务器零存储零采集。换设备、换浏览器或清除浏览数据之前，请先在这里<b>导出备份</b>。</p>
+  </div>
+
+  <div class="card">
+    <h4>当前数据</h4>
+    <div class="ov">
+      <div><b id="ovImages">—</b>张图片</div>
+      <div><b id="ovKeys">—</b>项本地配置</div>
+    </div>
+    <p class="note" id="ovEmpty" hidden>还没有任何数据。</p>
+  </div>
+
+  <div class="card">
+    <h4>导出备份</h4>
+    <p class="note">
+      把全部图片和配置打包成一个 ZIP 下载：图片在 <code>images/</code>，配置在 <code>config.json</code>，
+      另有 <code>manifest.json</code> 记录版本与导出时间。PNG 原样打包不做二次压缩。
+    </p>
+    <div class="btns">
+      <button class="btn primary" id="btnExport" type="button">导出全部数据（ZIP）</button>
+    </div>
+    <div class="result" id="exportStatus"></div>
+  </div>
+
+  <div class="card">
+    <h4>导入备份</h4>
+    <p class="note">
+      选择之前导出的备份 ZIP：图片写回图库，配置合并回本地（同项覆盖）。
+      也兼容桌面版打包的图片 zip——能解析出的图片按 <code>img-原名</code> 入库，
+      同名 .json 参数文件会自动映射成图片的提示词与尺寸信息。导入完成后请刷新页面。
+    </p>
+    <div class="btns">
+      <input type="file" id="fileZip" accept=".zip,application/zip" />
+      <button class="btn primary" id="btnImport" type="button">导入并合并</button>
+      <span id="importName"></span>
+    </div>
+    <div class="result" id="importStatus"></div>
+    <div class="btns" style="margin-top:8px">
+      <button class="btn tiny ghost" id="btnReload" type="button" hidden>立即刷新页面</button>
+    </div>
+  </div>
+
+  <div class="card">
+    <h4>清空全部数据</h4>
+    <p class="note">删除本浏览器里的全部图片与配置（含词库缓存、配方、统计、定时任务等），不可恢复。操作需要两次确认。</p>
+    <div class="btns">
+      <button class="btn danger" id="btnClear" type="button">清空全部数据</button>
+    </div>
+    <div class="result" id="clearStatus"></div>
+  </div>
+</div>
+
+<script src="./js/shim-base.js"></script>
+<script src="./js/zip.js"></script>
+<script src="./js/shim-gallery.js"></script>
+<script src="./js/io.js"></script>
+</body>
+</html>

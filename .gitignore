@@ -26,3 +26,6 @@ desktop.ini
 # 调试残留
 result9.txt
 tmp/
+
+# wrangler 本地缓存（含账号令牌，绝不提交）
+webapp/.wrangler/

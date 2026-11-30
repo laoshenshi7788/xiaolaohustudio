@@ -1,0 +1,526 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1.0" />
+<title>图片逆向 · 小老虎studio</title>
+<link rel="icon" href="./logo-64.png" />
+<link rel="stylesheet" href="./style.css" />
+<style>
+  body.page { overflow: auto; display: block; background: var(--bg); }
+  .wrap { max-width: 1180px; margin: 0 auto; padding: 0 18px 70px; }
+  .page-head { position: sticky; top: 0; z-index: 20; backdrop-filter: blur(14px);
+    background: rgba(9,9,12,.88); border-bottom: 1px solid var(--line); }
+  .page-head-inner { max-width: 1180px; margin: 0 auto; padding: 0 18px; height: 54px;
+    display: flex; align-items: center; gap: 12px; }
+  .page-head b { font-family: "Songti SC", Georgia, serif; font-size: 15px; }
+  .nav { display: flex; gap: 4px; margin-left: auto; flex-wrap: wrap; }
+  .nav a { font-size: 12.5px; color: var(--muted); text-decoration: none; padding: 6px 10px; border-radius: 8px; }
+  .nav a:hover { color: var(--text); background: #1a1a21; }
+  .nav a.on { color: var(--gold); background: var(--gold-soft); }
+
+  .hero { padding: 22px 0 8px; }
+  .hero h1 { font-family: "Songti SC", "Noto Serif SC", Georgia, serif; font-size: 24px; font-weight: 600; }
+  .hero p { color: var(--muted); font-size: 12.5px; margin-top: 6px; line-height: 1.9; }
+  .hero b { color: var(--gold); }
+
+  .drop { margin: 16px 0; border: 1.5px dashed var(--line-2); border-radius: 14px;
+    padding: 34px 20px; text-align: center; cursor: pointer; transition: .18s; background: #0d0d12; }
+  .drop:hover, .drop.hot { border-color: rgba(216,169,95,.6); background: #121218; }
+  .drop h4 { font-size: 14px; margin-bottom: 6px; }
+  .drop p { font-size: 12px; color: var(--dim); line-height: 1.9; }
+
+  /* AI 反推工具条：压在结果区上方 */
+  .aibar { display: flex; gap: 10px; align-items: center; flex-wrap: wrap; margin: 14px 0 10px; }
+  .aibar .aihint { font-size: 11.5px; color: var(--dim); line-height: 1.6; }
+  .aibar.hot .btn { border-color: rgba(216,169,95,.65); color: var(--gold); background: var(--gold-soft); }
+  .aibar.hot .aihint { color: var(--gold); }
+  .taglist { display: flex; flex-wrap: wrap; gap: 5px; }
+  .taglist .tg { font-size: 11.5px; padding: 3px 8px; border-radius: 999px; border: 1px solid rgba(216,169,95,.4);
+    background: rgba(216,169,95,.08); color: var(--gold); font-family: ui-monospace, monospace; }
+  .taglist .empty { color: var(--dim); font-size: 12px; }
+  .aihint-line { font-size: 11px; color: var(--dim); margin-top: 8px; line-height: 1.7; word-break: break-all; }
+
+  .grid { display: grid; grid-template-columns: 260px 1fr; gap: 16px; align-items: start; }
+  @media (max-width: 860px) { .grid { grid-template-columns: 1fr; } }
+  .preview { border: 1px solid var(--line); border-radius: 12px; overflow: hidden; background: #0b0b0f; }
+  .preview img { width: 100%; display: block; }
+  .preview .meta { font-size: 11px; color: var(--dim); padding: 8px 10px; line-height: 1.8; word-break: break-all; }
+
+  .card { border: 1px solid var(--line); border-radius: 12px; background: #0d0d11; padding: 13px 14px; margin-bottom: 12px; }
+  .card h5 { font-size: 12px; color: var(--gold); letter-spacing: .4px; margin-bottom: 8px; display: flex; justify-content: space-between; align-items: center; gap: 8px; }
+  .card pre { font-size: 12px; line-height: 1.75; white-space: pre-wrap; word-break: break-word; color: var(--text); margin: 0; font-family: ui-monospace, Consolas, monospace; }
+  .card .empty { color: var(--dim); font-size: 12px; }
+  .kv { display: grid; grid-template-columns: repeat(auto-fill, minmax(150px, 1fr)); gap: 6px 14px; font-size: 12px; }
+  .kv div { display: flex; justify-content: space-between; gap: 8px; border-bottom: 1px dashed rgba(255,255,255,.06); padding-bottom: 4px; }
+  .kv span:first-child { color: var(--dim); }
+  .kv span:last-child { color: var(--text); font-family: ui-monospace, monospace; }
+  .row { display: flex; gap: 8px; flex-wrap: wrap; margin-top: 6px; }
+  .toast { position: fixed; left: 50%; bottom: 24px; transform: translateX(-50%); background: #1c1c24;
+    border: 1px solid var(--line-2); color: var(--text); font-size: 12.5px; padding: 8px 14px; border-radius: 9px; z-index: 80; }
+  .toast[hidden] { display: none; }
+</style>
+<script src="./js/shim-base.js"></script>
+<script src="./js/lib-bundle.js"></script>
+</head>
+<body class="page">
+<style id="siteNavStyle">
+  .site-nav {
+    position: relative; z-index: 30; flex: 0 0 auto;
+    display: flex; align-items: center; gap: 2px;
+    height: 42px; padding: 0 12px;
+    overflow-x: auto; overflow-y: hidden; white-space: nowrap;
+    background: rgba(9,9,12,.94); border-bottom: 1px solid var(--line);
+    scrollbar-width: thin; scrollbar-color: var(--line-2) transparent;
+  }
+  .site-nav::-webkit-scrollbar { height: 4px; }
+  .site-nav::-webkit-scrollbar-thumb { background: var(--line-2); border-radius: 4px; }
+  .site-nav::-webkit-scrollbar-track { background: transparent; }
+  .site-nav .sn-brand {
+    flex: 0 0 auto; display: inline-flex; align-items: center; gap: 7px;
+    margin-right: 10px; padding-right: 12px; border-right: 1px solid var(--line);
+    color: var(--gold); font: 600 13px/1 "Songti SC", Georgia, serif;
+    letter-spacing: .5px; text-decoration: none;
+  }
+  .site-nav .sn-brand img { width: 20px; height: 20px; border-radius: 5px; object-fit: cover; }
+  .site-nav a.sn-link {
+    flex: 0 0 auto; color: var(--muted); text-decoration: none;
+    font-size: 12.5px; line-height: 1.4; padding: 5px 9px; border-radius: 8px;
+  }
+  .site-nav a.sn-link:hover { color: var(--text); background: var(--panel-2); }
+  .site-nav a.sn-link.on { color: var(--gold); background: var(--gold-soft); }
+  .site-nav a.sn-plaza { color: var(--gold-dim); }
+  body.embedded .site-nav, html.embedded .site-nav, .site-nav[hidden] { display: none !important; }
+</style>
+<nav class="site-nav" id="siteNav" aria-label="站点导航">
+  <a class="sn-brand" href="./index.html"><img src="./logo-64.png" alt="" />小老虎studio</a>
+  <a class="sn-link" data-nav="/" href="./index.html">出图台</a>
+  <a class="sn-link" data-nav="/artists" href="./artists.html">画师库</a>
+  <a class="sn-link" data-nav="/inspire" href="./inspire.html">灵感</a>
+  <a class="sn-link" data-nav="/recipes" href="./recipes.html">配方</a>
+  <a class="sn-link" data-nav="/vocab" href="./vocab.html">词库</a>
+  <a class="sn-link" data-nav="/gallery" href="./gallery.html">图库</a>
+  <a class="sn-link sn-plaza" href="https://xiaolaohustudio.cc.cd" target="_blank" rel="noopener">广场</a>
+  <a class="sn-link on" aria-current="page" data-nav="/inspect" href="./inspect.html">逆向</a>
+  <a class="sn-link" data-nav="/agent" href="./agent.html">助手</a>
+  <a class="sn-link" data-nav="/backends" href="./backends.html">出图后端</a>
+  <a class="sn-link" data-nav="/stats" href="./stats.html">统计</a>
+  <a class="sn-link" data-nav="/about" href="./about.html">关于</a>
+</nav>
+<script>
+(function () {
+  var nav = document.getElementById('siteNav');
+  if (!nav) return;
+  if (new URLSearchParams(location.search).has('embed')) {
+    nav.hidden = true;
+    document.documentElement.classList.add('embedded');
+    document.body.classList.add('embedded');
+  }
+  var path = location.pathname.replace(/\/+$/, '') || '/';
+  var links = nav.querySelectorAll('a.sn-link[data-nav]');
+  for (var i = 0; i < links.length; i++) {
+    var hit = links[i].getAttribute('data-nav') === path;
+    links[i].classList.toggle('on', hit);
+    if (hit) links[i].setAttribute('aria-current', 'page');
+    else links[i].removeAttribute('aria-current');
+  }
+})();
+</script>
+
+<div class="page-head">
+  <div class="page-head-inner">
+    <img src="./logo-64.png" alt="" style="width:26px;height:26px;border-radius:7px;object-fit:cover" />
+    <b>小老虎studio</b>
+    <div class="nav">
+      <a href="./index.html">出图</a>
+      <a href="./artists.html">画师库</a>
+      <a href="./recipes.html">配方</a>
+      <a href="./vocab.html">词库</a>
+      <a href="./about.html">关于</a>
+      <a href="./inspect.html" class="on">图片逆向</a>
+    </div>
+  </div>
+</div>
+
+<div class="wrap">
+  <div class="hero">
+    <h1>图片逆向</h1>
+    <p>拖入 NovelAI 生成的原始 PNG，读回里面写死的 <b>提示词 / 负面 / 种子 / 采样器</b>。纯本地解析，不联网、不消耗额度。注意：转存成 JPG、截图、被社交平台压缩过的图，元数据已被抹掉，读不出来。</p>
+  </div>
+
+  <div class="drop" id="drop">
+    <h4>拖到这里，或点击选择图片</h4>
+    <p>支持 PNG（NovelAI / Stable Diffusion / ComfyUI）· 也可以直接 Ctrl+V 粘贴</p>
+    <input type="file" id="file" accept="image/png,image/jpeg,image/webp" hidden />
+  </div>
+
+  <div class="aibar" id="aiBar" hidden>
+    <button class="btn tiny" id="btnAi" type="button">AI 反推提示词</button>
+    <span class="aihint" id="aiHint">本地视觉模型读图，输出英文 Danbooru tag</span>
+  </div>
+
+  <div class="grid" id="result" hidden>
+    <div class="preview">
+      <img id="thumb" alt="" />
+      <div class="meta" id="imgMeta"></div>
+    </div>
+    <div>
+      <div class="card" id="aiCard" hidden>
+        <h5>
+          AI 反推结果
+          <span style="display:flex;gap:6px">
+            <button class="btn tiny ghost" id="btnAiCopy" type="button">复制</button>
+            <button class="btn tiny ghost" id="btnAiApply" type="button">填入出图表单</button>
+          </span>
+        </h5>
+        <div class="taglist" id="aiTags"><span class="empty">—</span></div>
+        <div class="aihint-line" id="aiMeta"></div>
+      </div>
+      <div class="card">
+        <h5>正面提示词 <button class="btn tiny ghost" data-copy="pos">复制</button></h5>
+        <pre id="pos"></pre>
+      </div>
+      <div class="card">
+        <h5>负面提示词 <button class="btn tiny ghost" data-copy="neg">复制</button></h5>
+        <pre id="neg"></pre>
+      </div>
+      <div class="card">
+        <h5>生成参数</h5>
+        <div class="kv" id="params"></div>
+        <div class="row">
+          <button class="btn tiny" id="btnApply">填入出图表单</button>
+          <button class="btn tiny ghost" id="btnApplyText">只填提示词</button>
+        </div>
+      </div>
+      <div class="card" id="rawCard" hidden>
+        <h5>原始元数据 <button class="btn tiny ghost" data-copy="raw">复制 JSON</button></h5>
+        <pre id="raw" style="max-height:220px;overflow:auto"></pre>
+      </div>
+    </div>
+  </div>
+</div>
+
+<div class="toast" id="toast" hidden></div>
+
+<script>
+(function () {
+  'use strict';
+  var $ = function (s) { return document.querySelector(s); };
+  var data = null;
+  var currentFile = null;
+  var aiTags = [];
+  var aiBusy = false;
+
+  function toast(msg) {
+    var t = $('#toast');
+    t.textContent = msg; t.hidden = false;
+    clearTimeout(toast._t);
+    toast._t = setTimeout(function () { t.hidden = true; }, 1600);
+  }
+  function copy(text) {
+    if (!text) return toast('没有内容');
+    navigator.clipboard.writeText(text).then(function () { toast('已复制'); },
+      function () {
+        var ta = document.createElement('textarea');
+        ta.value = text; document.body.appendChild(ta); ta.select();
+        document.execCommand('copy'); document.body.removeChild(ta);
+        toast('已复制');
+      });
+  }
+
+  function readChunks(buf) {
+    var view = new DataView(buf);
+    var out = { text: {}, itxt: {}, ztxt: {} };
+    if (view.getUint32(0) !== 0x89504e47) return out;
+    var pos = 8;
+    while (pos + 8 <= buf.byteLength) {
+      var len = view.getUint32(pos);
+      var type = String.fromCharCode(buf[pos + 4], buf[pos + 5], buf[pos + 6], buf[pos + 7]);
+      var start = pos + 8;
+      if (start + len > buf.byteLength) break;
+      var bytes = new Uint8Array(buf, start, len);
+      if (type === 'tEXt') {
+        var z = bytes.indexOf(0);
+        var key = latin1(bytes.subarray(0, z));
+        var val = latin1(bytes.subarray(z + 1));
+        out.text[key] = val;
+      } else if (type === 'zTXt') {
+        var z2 = bytes.indexOf(0);
+        out.ztxt[latin1(bytes.subarray(0, z2))] = bytes.subarray(z2 + 2);
+      } else if (type === 'iTXt') {
+        var z3 = bytes.indexOf(0);
+        var key3 = latin1(bytes.subarray(0, z3));
+        var rest = bytes.subarray(z3 + 1);
+        var compFlag = rest[0];
+        var rest2 = rest.subarray(2);
+        var z4 = rest2.indexOf(0); // 语言
+        var rest3 = rest2.subarray(z4 + 1);
+        var z5 = rest3.indexOf(0); // 翻译键
+        var textBytes = rest3.subarray(z5 + 1);
+        if (compFlag) out.ztxt[key3] = textBytes;
+        else out.itxt[key3] = new TextDecoder('utf-8').decode(textBytes);
+      } else if (type === 'IEND') break;
+      pos = start + len + 4;
+    }
+    return out;
+  }
+  function latin1(arr) {
+    var s = '';
+    for (var i = 0; i < arr.length; i++) s += String.fromCharCode(arr[i]);
+    return s;
+  }
+  async function inflate(bytes) {
+    if (typeof DecompressionStream === 'undefined') return '';
+    try {
+      var ds = new DecompressionStream('deflate');
+      var stream = new Blob([bytes]).stream().pipeThrough(ds);
+      return await new Response(stream).text();
+    } catch (e) { return ''; }
+  }
+
+  async function parse(file) {
+    var buf = await file.arrayBuffer();
+    var chunks = readChunks(buf);
+    // 解压 zTXt
+    for (var k in chunks.ztxt) {
+      var txt = await inflate(chunks.ztxt[k]);
+      if (txt) chunks.itxt[k] = txt;
+    }
+    var get = function (key) {
+      return chunks.itxt[key] || chunks.text[key] || '';
+    };
+
+    var software = get('Software') || '';
+    var desc = get('Description') || '';
+    var commentRaw = get('Comment') || '';
+    var comment = null;
+    if (commentRaw) {
+      try { comment = JSON.parse(commentRaw); } catch (e) { comment = null; }
+    }
+
+    var res = {
+      software: software,
+      prompt: desc || comment && comment.prompt || '',
+      negative: comment && (comment.uc || comment.negative_prompt) || '',
+      steps: comment && comment.steps,
+      scale: comment && comment.scale,
+      seed: comment && comment.seed,
+      sampler: comment && comment.sampler,
+      noise: comment && comment.noise_schedule,
+      width: comment && comment.width,
+      height: comment && comment.height,
+      model: comment && comment.model,
+      raw: comment || commentRaw || ''
+    };
+    return res;
+  }
+
+  function show(res, file) {
+    data = res;
+    currentFile = file;
+    aiTags = [];
+    $('#aiCard').hidden = true;
+    $('#aiTags').innerHTML = '<span class="empty">—</span>';
+    $('#aiMeta').textContent = '';
+    $('#result').hidden = false;
+    $('#thumb').src = URL.createObjectURL(file);
+    $('#imgMeta').textContent = file.name + ' · ' + (file.size / 1024).toFixed(0) + ' KB · ' + (res.software || '未知来源');
+
+    // 没有元数据时把「AI 反推」顶出来，这时的图基本只能靠视觉模型读
+    var barren = !res.prompt && !res.raw;
+    $('#aiBar').hidden = false;
+    $('#aiBar').classList.toggle('hot', barren);
+    $('#aiHint').textContent = barren
+      ? '这张图没有可读元数据（元数据被抹掉了），点左边用 AI 反推画面内容'
+      : '本地视觉模型读图，输出英文 Danbooru tag';
+
+    $('#pos').textContent = res.prompt || '';
+    if (!res.prompt) $('#pos').innerHTML = '<span class="empty">没有读到正面提示词（元数据可能已被抹掉）</span>';
+    $('#neg').textContent = res.negative || '';
+    if (!res.negative) $('#neg').innerHTML = '<span class="empty">没有负面词</span>';
+
+    var rows = [
+      ['模型', res.model || '—'],
+      ['尺寸', res.width && res.height ? res.width + ' × ' + res.height : '—'],
+      ['种子', res.seed != null ? res.seed : '—'],
+      ['步数', res.steps != null ? res.steps : '—'],
+      ['CFG', res.scale != null ? res.scale : '—'],
+      ['采样器', res.sampler || '—'],
+      ['噪声调度', res.noise || '—']
+    ];
+    $('#params').innerHTML = rows.map(function (r) {
+      return '<div><span>' + r[0] + '</span><span>' + String(r[1]) + '</span></div>';
+    }).join('');
+
+    if (res.raw) {
+      $('#rawCard').hidden = false;
+      $('#raw').textContent = typeof res.raw === 'string' ? res.raw : JSON.stringify(res.raw, null, 1);
+    } else {
+      $('#rawCard').hidden = true;
+    }
+  }
+
+  async function handle(file) {
+    if (!file) return;
+    if (!/^image\//.test(file.type)) return toast('请选择图片文件');
+    try {
+      var res = await parse(file);
+      if (!res.prompt && !res.raw) {
+        toast('这张图里没有元数据');
+      }
+      show(res, file);
+    } catch (e) {
+      toast('解析失败：' + e.message);
+    }
+  }
+
+  var drop = $('#drop');
+  drop.addEventListener('click', function () { $('#file').click(); });
+  $('#file').addEventListener('change', function (e) { handle(e.target.files[0]); });
+  ['dragenter', 'dragover'].forEach(function (ev) {
+    drop.addEventListener(ev, function (e) { e.preventDefault(); drop.classList.add('hot'); });
+  });
+  ['dragleave', 'drop'].forEach(function (ev) {
+    drop.addEventListener(ev, function (e) { e.preventDefault(); drop.classList.remove('hot'); });
+  });
+  drop.addEventListener('drop', function (e) {
+    var f = e.dataTransfer.files && e.dataTransfer.files[0];
+    handle(f);
+  });
+  document.addEventListener('paste', function (e) {
+    var items = e.clipboardData && e.clipboardData.items;
+    if (!items) return;
+    for (var i = 0; i < items.length; i++) {
+      if (items[i].type.indexOf('image') === 0) {
+        handle(items[i].getAsFile());
+        break;
+      }
+    }
+  });
+  document.addEventListener('click', function (e) {
+    var b = e.target.closest('[data-copy]');
+    if (!b || !data) return;
+    var map = { pos: data.prompt, neg: data.negative, raw: typeof data.raw === 'string' ? data.raw : JSON.stringify(data.raw, null, 1) };
+    copy(map[b.dataset.copy]);
+  });
+
+  /* ---- AI 反推：缩图 → 本地视觉模型 → Danbooru tag ---- */
+
+  /** 缩到最长边 1024 再转 data URL；原图 1.4MB 直接传会把请求拖得很慢 */
+  function toDataUrl(file) {
+    return new Promise(function (resolve, reject) {
+      var url = URL.createObjectURL(file);
+      var img = new Image();
+      img.onload = function () {
+        var w = img.naturalWidth || img.width;
+        var h = img.naturalHeight || img.height;
+        var scale = Math.min(1, 1024 / Math.max(w, h));
+        var cv = document.createElement('canvas');
+        cv.width = Math.max(1, Math.round(w * scale));
+        cv.height = Math.max(1, Math.round(h * scale));
+        var ctx = cv.getContext('2d');
+        ctx.fillStyle = '#fff'; // png 透明区转 jpeg 会变黑，先铺白底
+        ctx.fillRect(0, 0, cv.width, cv.height);
+        ctx.drawImage(img, 0, 0, cv.width, cv.height);
+        URL.revokeObjectURL(url);
+        try {
+          resolve(cv.toDataURL('image/jpeg', 0.9));
+        } catch (e) {
+          reject(new Error('图片转换失败'));
+        }
+      };
+      img.onerror = function () { URL.revokeObjectURL(url); reject(new Error('图片解码失败')); };
+      img.src = url;
+    });
+  }
+
+  function esc(s) {
+    return String(s).replace(/[&<>"]/g, function (c) {
+      return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c];
+    });
+  }
+
+  function renderAi(tags, model) {
+    aiTags = tags || [];
+    $('#aiCard').hidden = false;
+    $('#aiTags').innerHTML = aiTags.length
+      ? aiTags.map(function (t) { return '<span class="tg">' + esc(t) + '</span>'; }).join('')
+      : '<span class="empty">模型没给出 tag</span>';
+    $('#aiMeta').textContent = '共 ' + aiTags.length + ' 个 tag' + (model ? ' · ' + model : '');
+  }
+
+  async function runVision() {
+    if (!currentFile || aiBusy) return;
+    aiBusy = true;
+    var btn = $('#btnAi');
+    var label = btn.textContent;
+    btn.disabled = true;
+    btn.textContent = '反推中…';
+    $('#aiCard').hidden = false;
+    $('#aiTags').innerHTML = '<span class="empty">反推中…（本地模型，可能要 10-30 秒）</span>';
+    $('#aiMeta').textContent = '';
+    try {
+      var dataUrl = await toDataUrl(currentFile);
+      var r = await fetch('/api/vision-tags', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ image: dataUrl })
+      });
+      var j = await r.json().catch(function () { return null; });
+      if (!r.ok || !j || !j.ok) throw new Error((j && j.message) || ('请求失败（' + r.status + '）'));
+      renderAi(j.tags, j.model);
+      toast('反推完成：' + (j.tags || []).length + ' 个 tag');
+    } catch (e) {
+      $('#aiCard').hidden = false;
+      $('#aiTags').innerHTML = '<span class="empty">反推失败</span>';
+      $('#aiMeta').textContent = e.message;
+      toast('反推失败：' + e.message);
+    } finally {
+      aiBusy = false;
+      btn.disabled = false;
+      btn.textContent = label;
+    }
+  }
+
+  $('#btnAi').addEventListener('click', runVision);
+  $('#btnAiCopy').addEventListener('click', function () {
+    if (!aiTags.length) return toast('还没有反推结果');
+    copy(aiTags.join(', '));
+  });
+  $('#btnAiApply').addEventListener('click', function () {
+    if (!aiTags.length) return toast('还没有反推结果');
+    send(false, aiTags.join(', '));
+  });
+
+  function payload(withParams, promptOverride) {
+    return {
+      type: 'nai-apply-inspect',
+      prompt: promptOverride != null ? promptOverride : (data.prompt || ''),
+      negative: data.negative || '',
+      withParams: !!withParams,
+      steps: data.steps,
+      guidance: data.scale,
+      seed: data.seed,
+      sampler: data.sampler,
+      width: data.width,
+      height: data.height,
+      model: data.model
+    };
+  }
+  function send(withParams, promptOverride) {
+    if (!data) return;
+    var msg = payload(withParams, promptOverride);
+    if (window.parent && window.parent !== window) {
+      window.parent.postMessage(msg, location.origin);
+      toast('已填入出图表单');
+    } else {
+      localStorage.setItem('nai-studio-pending-inspect', JSON.stringify(msg));
+      toast('已暂存，回到出图页生效');
+    }
+  }
+  $('#btnApply').addEventListener('click', function () { send(true); });
+  $('#btnApplyText').addEventListener('click', function () { send(false); });
+})();
+</script>
+</body>
+</html>

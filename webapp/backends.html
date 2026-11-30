@@ -1,0 +1,309 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1.0" />
+<title>出图后端 · 小老虎studio</title>
+<link rel="icon" href="./logo-64.png" />
+<link rel="stylesheet" href="./style.css" />
+<style>
+  body.page { overflow: auto; display: block; background: var(--bg); }
+  .wrap { max-width: 1080px; margin: 0 auto; padding: 0 18px 80px; }
+
+  .hero { padding: 26px 0 6px; }
+  .hero h1 { font-family: "Songti SC", "Noto Serif SC", Georgia, serif; font-size: 26px; font-weight: 600; letter-spacing: 1px; }
+  .hero p { color: var(--muted); font-size: 12.5px; margin-top: 6px; line-height: 1.9; }
+  .hero b { color: var(--gold); font-weight: 600; }
+
+  .bx-card { border: 1px solid var(--line); background: var(--panel); border-radius: var(--radius);
+    padding: 18px 20px; margin: 14px 0; }
+  .bx-card h2 { font-size: 14px; font-weight: 600; margin: 0 0 14px; letter-spacing: .3px; }
+  .bx-card h2 small { color: var(--dim); font-size: 11.5px; font-weight: 400; margin-left: 8px; }
+
+  .row { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; }
+  .row .sp { flex: 1; min-width: 8px; }
+  .lbl { font-size: 12px; color: var(--muted); margin-bottom: 6px; display: block; }
+  .hint { color: var(--dim); font-size: 11.5px; line-height: 1.7; margin: 10px 0 0; }
+  code { font-family: ui-monospace, Menlo, Consolas, monospace; font-size: 11px;
+    background: #0c0c11; border: 1px solid var(--line); border-radius: 5px; padding: 1px 5px; color: var(--gold-dim); }
+
+  .fields { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 14px 18px; }
+  @media (max-width: 700px) { .fields { grid-template-columns: 1fr; } }
+  .f { display: flex; flex-direction: column; gap: 6px; min-width: 0; }
+  .f label { font-size: 12px; color: var(--muted); }
+  .f .fhint { font-size: 11px; color: var(--dim); line-height: 1.5; }
+
+  .bx-card input[type="text"], .bx-card input[type="password"], .bx-card select {
+    width: 100%; box-sizing: border-box; background: #0c0c11; color: var(--text);
+    border: 1px solid var(--line-2); border-radius: 9px; padding: 9px 11px;
+    font-size: 12.5px; font-family: inherit; outline: none; }
+  .bx-card input:focus, .bx-card select:focus { border-color: var(--gold-dim); }
+  .bx-card input::placeholder { color: var(--dim); }
+
+  .msg { display: none; margin: 12px 0 0; padding: 10px 13px; border-radius: 9px;
+    font-size: 12.5px; line-height: 1.6; border: 1px solid var(--line); background: #101016; color: var(--muted); }
+  .msg.show { display: block; }
+  .msg.ok { color: var(--green); border-color: rgba(111,191,139,.35); background: rgba(111,191,139,.08); }
+  .msg.err { color: var(--red); border-color: rgba(224,112,94,.35); background: rgba(224,112,94,.08); }
+
+  .bitem { border: 1px solid var(--line); border-radius: 11px; padding: 14px 16px; margin: 10px 0;
+    background: #0d0d12; }
+  .bitem.todo { opacity: .78; }
+  .bhead { display: flex; align-items: center; gap: 9px; flex-wrap: wrap; }
+  .bhead b { font-size: 13px; }
+  .bhead code { margin-left: auto; }
+  .tag { font-size: 10.5px; padding: 2px 8px; border-radius: 20px; border: 1px solid var(--line-2); }
+  .tag.ok { color: var(--green); border-color: rgba(111,191,139,.4); }
+  .tag.no { color: var(--dim); }
+  .bitem p { color: var(--muted); font-size: 12px; line-height: 1.85; margin: 9px 0 0; }
+  .bmeta { color: var(--dim); font-size: 11px; line-height: 1.7; margin-top: 5px; }
+
+  .foot { color: var(--dim); font-size: 11.5px; line-height: 1.9; margin-top: 22px; }
+</style>
+<script src="./js/shim-base.js"></script>
+<script src="./js/shim-core.js"></script>
+<script src="./js/lib-bundle.js"></script>
+</head>
+<body class="page">
+<style id="siteNavStyle">
+  .site-nav {
+    position: relative; z-index: 30; flex: 0 0 auto;
+    display: flex; align-items: center; gap: 2px;
+    height: 42px; padding: 0 12px;
+    overflow-x: auto; overflow-y: hidden; white-space: nowrap;
+    background: rgba(9,9,12,.94); border-bottom: 1px solid var(--line);
+    scrollbar-width: thin; scrollbar-color: var(--line-2) transparent;
+  }
+  .site-nav::-webkit-scrollbar { height: 4px; }
+  .site-nav::-webkit-scrollbar-thumb { background: var(--line-2); border-radius: 4px; }
+  .site-nav::-webkit-scrollbar-track { background: transparent; }
+  .site-nav .sn-brand {
+    flex: 0 0 auto; display: inline-flex; align-items: center; gap: 7px;
+    margin-right: 10px; padding-right: 12px; border-right: 1px solid var(--line);
+    color: var(--gold); font: 600 13px/1 "Songti SC", Georgia, serif;
+    letter-spacing: .5px; text-decoration: none;
+  }
+  .site-nav .sn-brand img { width: 20px; height: 20px; border-radius: 5px; object-fit: cover; }
+  .site-nav a.sn-link {
+    flex: 0 0 auto; color: var(--muted); text-decoration: none;
+    font-size: 12.5px; line-height: 1.4; padding: 5px 9px; border-radius: 8px;
+  }
+  .site-nav a.sn-link:hover { color: var(--text); background: var(--panel-2); }
+  .site-nav a.sn-link.on { color: var(--gold); background: var(--gold-soft); }
+  .site-nav a.sn-plaza { color: var(--gold-dim); }
+  body.embedded .site-nav, html.embedded .site-nav, .site-nav[hidden] { display: none !important; }
+</style>
+<nav class="site-nav" id="siteNav" aria-label="站点导航">
+  <a class="sn-brand" href="./index.html"><img src="./logo-64.png" alt="" />小老虎studio</a>
+  <a class="sn-link" data-nav="/" href="./index.html">出图台</a>
+  <a class="sn-link" data-nav="/artists" href="./artists.html">画师库</a>
+  <a class="sn-link" data-nav="/inspire" href="./inspire.html">灵感</a>
+  <a class="sn-link" data-nav="/recipes" href="./recipes.html">配方</a>
+  <a class="sn-link" data-nav="/vocab" href="./vocab.html">词库</a>
+  <a class="sn-link" data-nav="/gallery" href="./gallery.html">图库</a>
+  <a class="sn-link sn-plaza" href="https://xiaolaohustudio.cc.cd" target="_blank" rel="noopener">广场</a>
+  <a class="sn-link" data-nav="/inspect" href="./inspect.html">逆向</a>
+  <a class="sn-link" data-nav="/agent" href="./agent.html">助手</a>
+  <a class="sn-link on" aria-current="page" data-nav="/backends" href="./backends.html">出图后端</a>
+  <a class="sn-link" data-nav="/stats" href="./stats.html">统计</a>
+  <a class="sn-link" data-nav="/about" href="./about.html">关于</a>
+</nav>
+<script>
+(function () {
+  var nav = document.getElementById('siteNav');
+  if (!nav) return;
+  if (new URLSearchParams(location.search).has('embed')) {
+    nav.hidden = true;
+    document.documentElement.classList.add('embedded');
+    document.body.classList.add('embedded');
+  }
+  var path = location.pathname.replace(/\/+$/, '') || '/';
+  var links = nav.querySelectorAll('a.sn-link[data-nav]');
+  for (var i = 0; i < links.length; i++) {
+    var hit = links[i].getAttribute('data-nav') === path;
+    links[i].classList.toggle('on', hit);
+    if (hit) links[i].setAttribute('aria-current', 'page');
+    else links[i].removeAttribute('aria-current');
+  }
+})();
+</script>
+
+<div class="wrap">
+  <div class="hero">
+    <h1>出图后端</h1>
+    <p>自己选择用什么来出图。默认仍是 <b>NovelAI 官方</b>，切换后新建的出图任务就会走对应接口；
+      每个后端有独立的地址、密钥与生成参数。完整逆向清单见仓库里的 <code>docs/INTERFACES.md</code>。</p>
+  </div>
+
+  <div id="msg" class="msg"></div>
+
+  <div class="bx-card">
+    <h2>当前后端 <small>只列出已实现的后端；待接入的在下方一览里</small></h2>
+    <div class="row">
+      <div style="flex:1 1 300px; min-width:0">
+        <label class="lbl" for="backendSel">出图后端</label>
+        <select id="backendSel"></select>
+      </div>
+      <button class="btn primary" id="btnSave" type="button">保存</button>
+      <button class="btn" id="btnTest" type="button">测试连接</button>
+    </div>
+    <p class="hint">「测试连接」会先保存当前配置，再对目标服务发一个只读探测请求，不会真的出图。
+      API Key 只保存在本机 <code>data/config.json</code>，接口只回显掩码，留空表示不修改。</p>
+  </div>
+
+  <div class="bx-card">
+    <h2>当前后端参数 <small id="curLabel"></small></h2>
+    <div id="fields" class="fields"></div>
+  </div>
+
+  <div class="bx-card">
+    <h2>全部后端 · 参数说明与接口来源 <small>对应 docs/INTERFACES.md</small></h2>
+    <div id="catalog"></div>
+    <p class="foot">提示词、负面提示词、尺寸、种子仍由出图页统一给定，各后端按自己的字段映射；
+      采样器 / 步数 / CFG 等若此处留空，会回落到出图页参数或后端默认值。
+      切换后端不影响已生成的作品与 <code>jobs.json</code> 历史记录。</p>
+  </div>
+</div>
+
+<script>
+(function () {
+  'use strict';
+  var state = null;
+  var $ = function (s) { return document.querySelector(s); };
+  var esc = function (v) {
+    return String(v == null ? '' : v).replace(/[&<>"']/g, function (c) {
+      return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c];
+    });
+  };
+
+  function say(text, kind) {
+    var el = $('#msg');
+    el.textContent = text || '';
+    el.className = 'msg' + (text ? ' show' : '') + (kind ? ' ' + kind : '');
+  }
+
+  function implemented() { return state.backends.filter(function (b) { return b.implemented; }); }
+
+  function current() {
+    var id = $('#backendSel').value;
+    return state.backends.find(function (b) { return b.id === id; }) || state.backends[0];
+  }
+
+  function renderSelect() {
+    var sel = $('#backendSel');
+    sel.innerHTML = implemented().map(function (b) {
+      return '<option value="' + esc(b.id) + '">' + esc(b.label) + '</option>';
+    }).join('');
+    sel.value = state.backend;
+  }
+
+  function renderFields() {
+    var b = current();
+    var defs = state.fieldDefs || {};
+    var cfg = b.config || {};
+    $('#curLabel').textContent = b.label;
+    var html = b.fields.map(function (k) {
+      var d = defs[k] || { label: k, placeholder: '', hint: '' };
+      var isKey = k === 'apiKey';
+      var val = isKey ? '' : (cfg[k] == null ? '' : cfg[k]);
+      var hint = isKey
+        ? (cfg.keyHint ? '已保存：' + cfg.keyHint + '（留空表示不修改）' : (d.hint || '留空表示不修改'))
+        : d.hint;
+      var ph = isKey ? '留空表示不修改' : (d.placeholder || '');
+      return '<div class="f">' +
+        '<label for="f_' + esc(k) + '">' + esc(d.label) + '</label>' +
+        '<input id="f_' + esc(k) + '" type="' + (isKey ? 'password' : 'text') +
+        '" value="' + esc(val) + '" placeholder="' + esc(ph) + '" autocomplete="off" />' +
+        (hint ? '<div class="fhint">' + esc(hint) + '</div>' : '') +
+        '</div>';
+    }).join('');
+    $('#fields').innerHTML = html || '<p class="hint">该后端没有额外参数，API Key 在首页「设置」里填。</p>';
+  }
+
+  function renderCatalog() {
+    $('#catalog').innerHTML = state.backends.map(function (b) {
+      return '<div class="bitem' + (b.implemented ? '' : ' todo') + '">' +
+        '<div class="bhead"><b>' + esc(b.label) + '</b>' +
+        '<span class="tag ' + (b.implemented ? 'ok' : 'no') + '">' +
+        (b.implemented ? '已接入' : '待接入') + '</span>' +
+        '<code>' + esc(b.id) + '</code></div>' +
+        '<p>' + esc(b.note) + '</p>' +
+        '<div class="bmeta">接口来源：' + esc(b.source) + '</div>' +
+        '<div class="bmeta">映射字段：' + esc(b.docFields) + '</div>' +
+        '</div>';
+    }).join('');
+  }
+
+  function collect() {
+    var b = current();
+    var patch = {};
+    b.fields.forEach(function (k) {
+      var el = document.getElementById('f_' + k);
+      if (el) patch[k] = el.value;
+    });
+    return { backend: $('#backendSel').value, id: b.id, patch: patch };
+  }
+
+  async function save(silent) {
+    var c = collect();
+    var body = { backend: c.backend, backends: {} };
+    body.backends[c.id] = c.patch;
+    try {
+      var r = await fetch('/api/backends', {
+        method: 'PUT',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify(body)
+      });
+      var j = await r.json();
+      if (!j.ok) throw new Error(j.message || '保存失败');
+      state = j;
+      renderSelect();
+      renderFields();
+      renderCatalog();
+      if (!silent) say('已保存。之后新建的出图任务会使用「' + current().label + '」。', 'ok');
+      return true;
+    } catch (e) {
+      say('保存失败：' + e.message, 'err');
+      return false;
+    }
+  }
+
+  async function test() {
+    var label = current().label;
+    say('正在保存并探测「' + label + '」…');
+    if (!(await save(true))) return;
+    try {
+      var r = await fetch('/api/backends/test', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ backend: $('#backendSel').value })
+      });
+      var j = await r.json();
+      say(j.message || '探测完成', j.reachable ? 'ok' : 'err');
+    } catch (e) {
+      say('探测失败：' + e.message, 'err');
+    }
+  }
+
+  async function init() {
+    $('#backendSel').addEventListener('change', function () { renderFields(); say(''); });
+    $('#btnSave').addEventListener('click', function () { save(false); });
+    $('#btnTest').addEventListener('click', test);
+    try {
+      var r = await fetch('/api/backends');
+      var j = await r.json();
+      if (!j.ok) throw new Error(j.message || '读取失败');
+      state = j;
+      renderSelect();
+      renderFields();
+      renderCatalog();
+    } catch (e) {
+      say('读取配置失败：' + e.message, 'err');
+    }
+  }
+
+  init();
+})();
+</script>
+</body>
+</html>
