@@ -1,0 +1,45 @@
+# 广场 · Cloudflare Worker 配置
+#
+# 填法说明：
+#   1) npx wrangler d1 create plaza        -> 输出里复制 database_id 填到下面
+#   2) npx wrangler r2 bucket create plaza-images
+#   3) npx wrangler secret put DISCORD_CLIENT_ID / DISCORD_CLIENT_SECRET / SESSION_SECRET
+#   4) 在下面 [vars] 填 GUILD_ID（可选 REQUIRED_ROLE_ID）
+#   5) npx wrangler deploy
+#
+# 说明：登录用 OAuth2 scope「identify guilds guilds.members.read」，
+#       靠用户自己的 token 读服务器成员与角色，不需要 bot token。
+
+name = "plaza"
+main = "src/index.js"
+compatibility_date = "2025-01-01"
+workers_dev = true
+preview_urls = false
+
+# ---- D1：帖子数据库 ----
+[[d1_databases]]
+binding = "DB"
+database_name = "plaza"
+# ↓ 替换成 `wrangler d1 create plaza` 打印出来的 uuid
+database_id = "9f395389-c20c-4d7a-8569-606937374758"
+
+# ---- R2：图片存储 ----
+# R2 尚未在账号内启用（需在 Dashboard 点启用并绑支付方式），先注释掉。
+# 启用后取消下面三行注释，并重新 deploy，图片上传功能即生效。
+# [[r2_buckets]]
+# binding = "BUCKET"
+# bucket_name = "plaza-images"
+
+# ---- 非敏感变量 ----
+[vars]
+# 允许登录的 Discord 服务器 ID（服务器图标右键 -> 复制服务器 ID，需开启开发者模式）
+GUILD_ID = "1134557553011998840"
+# 可选：还要求拥有某个身份组才允许登录，留空表示只要在服务器里就行
+REQUIRED_ROLE_ID = ""
+# 可选：站点公开地址，例如 https://plaza.example.com。留空则按请求的 host 自动推断
+PUBLIC_BASE_URL = "https://xiaolaohustudio.cc.cd"
+
+# ---- 自定义域名（部署后取消注释并确认 zone 已在同一账号下）----
+[[routes]]
+pattern = "xiaolaohustudio.cc.cd"
+custom_domain = true

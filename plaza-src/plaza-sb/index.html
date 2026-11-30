@@ -1,0 +1,705 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+<title>广场 · 小老虎studio</title>
+<style>
+  :root{
+    --bg:#09090c; --panel:#14141a; --panel-2:#191920; --line:#23232c; --line-2:#2e2e3a;
+    --text:#eae8e4; --muted:#8b8b96; --dim:#5d5d69;
+    --gold:#d8a95f; --gold-dim:#a8813f; --gold-soft:rgba(216,169,95,.12);
+    --red:#e0705e; --green:#6fbf8b; --radius:14px;
+  }
+  *{box-sizing:border-box;margin:0;padding:0}
+  [hidden]{display:none!important}
+  html,body{height:100%}
+  body{
+    background:radial-gradient(900px 520px at 84% -10%,rgba(216,169,95,.08),transparent 62%),
+               radial-gradient(720px 460px at 2% 104%,rgba(110,140,200,.06),transparent 60%),var(--bg);
+    color:var(--text);
+    font:14px/1.65 -apple-system,BlinkMacSystemFont,"Segoe UI","PingFang SC","Microsoft YaHei",sans-serif;
+    -webkit-font-smoothing:antialiased; overflow-x:hidden;
+  }
+  a{color:inherit;text-decoration:none}
+
+  .topbar{
+    position:sticky;top:0;z-index:30;display:flex;align-items:center;gap:14px;
+    padding:11px 20px;border-bottom:1px solid var(--line);
+    background:rgba(9,9,12,.88);backdrop-filter:blur(14px);flex-wrap:wrap;
+  }
+  .brand{display:flex;align-items:center;gap:9px}
+  .mark{width:30px;height:30px;border-radius:9px;background:linear-gradient(150deg,var(--gold),var(--gold-dim));
+    color:#1a1305;display:grid;place-items:center;font-weight:800;font-size:15px;font-family:Georgia,serif}
+  .brand h1{font-size:15px;font-weight:650;font-family:"Songti SC",Georgia,serif}
+  .brand p{font-size:10.5px;color:var(--dim);margin-top:-1px}
+
+  .tabs{display:flex;gap:4px;background:#101016;border:1px solid var(--line);border-radius:999px;padding:3px}
+  .tabs button{
+    background:none;border:0;color:var(--muted);font-size:12px;padding:4px 13px;
+    border-radius:999px;cursor:pointer;font-family:inherit;transition:.16s;
+  }
+  .tabs button.on{background:rgba(216,169,95,.14);color:var(--gold)}
+  .tabs button:hover:not(.on){color:var(--text)}
+
+  .cats{display:flex;gap:5px;flex-wrap:wrap}
+  .cats button{
+    background:#121218;border:1px solid var(--line);color:var(--muted);
+    font-size:11.5px;padding:3px 10px;border-radius:999px;cursor:pointer;font-family:inherit;transition:.16s;
+  }
+  .cats button.on{background:rgba(216,169,95,.13);border-color:rgba(216,169,95,.45);color:var(--gold)}
+  .cats button:hover:not(.on){color:var(--text);border-color:var(--line-2)}
+
+  .right{margin-left:auto;display:flex;align-items:center;gap:8px}
+  .who{display:flex;align-items:center;gap:7px;font-size:12px;color:var(--muted)}
+  .who img{width:24px;height:24px;border-radius:50%;object-fit:cover;border:1px solid var(--line-2)}
+  .btn{
+    background:#1a1a21;border:1px solid var(--line-2);color:var(--muted);font-size:12px;
+    padding:5px 13px;border-radius:8px;cursor:pointer;font-family:inherit;transition:.16s;
+  }
+  .btn:hover{color:var(--text);border-color:#3a3a48}
+  .btn.pri{background:linear-gradient(150deg,var(--gold),var(--gold-dim));color:#17130c;border:0;font-weight:700}
+  .btn.pri:hover{filter:brightness(1.07)}
+
+  .wrap{max-width:1180px;margin:0 auto;padding:20px 20px 80px}
+  .notice{
+    display:flex;align-items:center;gap:10px;padding:11px 14px;border-radius:11px;
+    background:rgba(216,169,95,.07);border:1px solid rgba(216,169,95,.25);
+    font-size:12.5px;color:var(--muted);margin-bottom:16px;flex-wrap:wrap;
+  }
+  .notice b{color:var(--gold);font-weight:600}
+
+  .grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(280px,1fr));gap:14px}
+  .card{
+    border:1px solid var(--line);border-radius:13px;background:var(--panel);
+    overflow:hidden;transition:.18s;display:flex;flex-direction:column;
+  }
+  .card:hover{transform:translateY(-2px);border-color:rgba(216,169,95,.32);box-shadow:0 10px 26px -14px #000}
+  .card-img{aspect-ratio:3/4;background:#0d0d11;display:block;width:100%;object-fit:cover;cursor:zoom-in}
+  .card-body{padding:11px 13px 12px;display:flex;flex-direction:column;gap:7px;flex:1}
+  .card-hd{display:flex;align-items:center;gap:6px;font-size:11px;color:var(--dim)}
+  .cat-tag{padding:1px 7px;border-radius:5px;background:rgba(216,169,95,.12);color:var(--gold);font-size:10.5px}
+  .type-tag{padding:1px 6px;border-radius:5px;border:1px solid var(--line);font-size:10px}
+  .card h3{font-size:13.5px;font-weight:600;line-height:1.45}
+  .prompt{
+    font-family:ui-monospace,Consolas,monospace;font-size:11px;line-height:1.7;color:var(--muted);
+    background:#0f0f14;border:1px solid var(--line);border-radius:8px;padding:7px 9px;
+    max-height:88px;overflow:hidden;position:relative;white-space:pre-wrap;word-break:break-word;
+  }
+  .prompt::after{content:'';position:absolute;left:0;right:0;bottom:0;height:26px;
+    background:linear-gradient(transparent,#0f0f14)}
+  .chips{display:flex;flex-wrap:wrap;gap:3px}
+  .chip{font-size:10px;padding:1px 6px;border-radius:5px;background:#191920;
+    border:1px solid var(--line);color:var(--dim);font-family:ui-monospace,monospace}
+  .card-ft{display:flex;align-items:center;gap:8px;margin-top:auto;padding-top:4px}
+  .card-ft .name{font-size:11px;color:var(--dim);display:flex;align-items:center;gap:5px;min-width:0}
+  .card-ft .name img{width:16px;height:16px;border-radius:50%;flex:0 0 auto}
+  .card-ft .name span{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+  .card-ft .sp{margin-left:auto}
+  .icon-btn{
+    background:none;border:0;color:var(--dim);font-size:11px;cursor:pointer;
+    padding:3px 6px;border-radius:6px;font-family:inherit;transition:.15s;
+  }
+  .icon-btn:hover{color:var(--gold);background:rgba(216,169,95,.08)}
+  .icon-btn.liked{color:var(--gold)}
+
+  .empty{text-align:center;padding:70px 20px;color:var(--dim);font-size:13px;line-height:2}
+  .empty b{display:block;color:var(--muted);font-size:15px;margin-bottom:8px}
+
+  /* 弹窗 */
+  .modal{position:fixed;inset:0;z-index:80;background:rgba(0,0,0,.7);display:grid;place-items:center;padding:16px}
+  .modal[hidden]{display:none}
+  .mbox{
+    width:100%;max-width:520px;max-height:90vh;overflow:hidden;display:flex;flex-direction:column;
+    background:#0e0e13;border:1px solid var(--line-2);border-radius:15px;
+    box-shadow:0 30px 70px -30px #000;
+  }
+  .mhead{display:flex;align-items:center;padding:13px 16px;border-bottom:1px solid var(--line)}
+  .mhead b{font-size:13.5px;color:var(--gold)}
+  .mhead button{margin-left:auto;background:none;border:0;color:var(--dim);font-size:17px;cursor:pointer;line-height:1}
+  .mbody{padding:14px 16px 16px;overflow-y:auto;display:flex;flex-direction:column;gap:11px}
+  .field{display:flex;flex-direction:column;gap:5px}
+  .field label{font-size:11.5px;color:var(--dim)}
+  .field input,.field textarea,.field select{
+    background:#14141a;border:1px solid var(--line);border-radius:9px;color:var(--text);
+    padding:8px 10px;font-size:12.5px;font-family:inherit;outline:none;resize:vertical;
+  }
+  .field input:focus,.field textarea:focus,.field select:focus{
+    border-color:rgba(216,169,95,.5);box-shadow:0 0 0 3px rgba(216,169,95,.08)
+  }
+  .row2{display:grid;grid-template-columns:1fr 1fr;gap:9px}
+  .mfoot{display:flex;gap:8px;padding-top:2px}
+  .mfoot .btn{flex:1;padding:8px;font-size:12.5px;text-align:center}
+
+  .toast{
+    position:fixed;left:50%;bottom:28px;transform:translateX(-50%) translateY(20px);
+    background:#1c1c24;border:1px solid var(--line-2);color:var(--text);
+    padding:9px 16px;border-radius:10px;font-size:12.5px;opacity:0;pointer-events:none;
+    transition:.22s;z-index:120;box-shadow:0 12px 30px -12px #000;
+  }
+  .toast.show{opacity:1;transform:translateX(-50%) translateY(0)}
+
+  .lightbox{position:fixed;inset:0;z-index:100;background:rgba(0,0,0,.88);display:grid;place-items:center;padding:24px}
+  .lightbox img{max-width:100%;max-height:88vh;border-radius:10px}
+  .lightbox .close{position:absolute;top:16px;right:20px;background:none;border:0;color:#aaa;font-size:26px;cursor:pointer}
+
+  @media(max-width:760px){
+    .topbar{padding:9px 13px;gap:9px}
+    .brand p{display:none}
+    .tabs{order:3;width:100%}
+    .tabs button{flex:1;text-align:center}
+    .cats{order:4;width:100%;overflow-x:auto;flex-wrap:nowrap;padding-bottom:2px}
+    .cats button{flex:0 0 auto}
+    .wrap{padding:14px 13px 60px}
+    .grid{grid-template-columns:1fr 1fr;gap:9px}
+    .card h3{font-size:12.5px}
+    .prompt{max-height:64px}
+    .row2{grid-template-columns:1fr}
+  }
+  /* 登录门：未登录 / 未通过验证时盖住整页 */
+  .gate{position:fixed;inset:0;z-index:100;display:flex;align-items:center;justify-content:center;padding:20px;overflow:hidden;
+    background:
+      radial-gradient(ellipse 60% 45% at 18% 12%, rgba(216,169,95,.13), transparent 60%),
+      radial-gradient(ellipse 55% 40% at 85% 85%, rgba(122,98,214,.12), transparent 60%),
+      radial-gradient(ellipse 45% 35% at 80% 15%, rgba(72,150,160,.08), transparent 60%),
+      #09090c}
+  .gate::before{content:"";position:absolute;inset:0;pointer-events:none;
+    background-image:linear-gradient(rgba(255,255,255,.022) 1px,transparent 1px),linear-gradient(90deg,rgba(255,255,255,.022) 1px,transparent 1px);
+    background-size:44px 44px;
+    -webkit-mask-image:radial-gradient(ellipse 70% 60% at 50% 45%,#000 30%,transparent 75%);
+            mask-image:radial-gradient(ellipse 70% 60% at 50% 45%,#000 30%,transparent 75%)}
+  .gate-orb{position:absolute;border-radius:50%;filter:blur(70px);pointer-events:none;opacity:.5}
+  .gate-orb.a{width:340px;height:340px;left:-90px;top:-110px;background:rgba(216,169,95,.16);animation:orbFloat 14s ease-in-out infinite}
+  .gate-orb.b{width:420px;height:420px;right:-130px;bottom:-150px;background:rgba(122,98,214,.15);animation:orbFloat 18s ease-in-out infinite reverse}
+  @keyframes orbFloat{0%,100%{transform:translate(0,0) scale(1)}50%{transform:translate(40px,26px) scale(1.08)}}
+  .gate[hidden]{display:none}
+  .gate-box{position:relative;width:100%;max-width:400px;text-align:center;border-radius:20px;padding:40px 32px 30px;
+    background:linear-gradient(165deg,rgba(24,24,32,.92),rgba(15,15,20,.94));
+    backdrop-filter:blur(18px);-webkit-backdrop-filter:blur(18px);
+    box-shadow:0 40px 90px -30px rgba(0,0,0,.9),0 0 0 1px rgba(216,169,95,.16),0 0 60px -18px rgba(216,169,95,.12) inset;
+    animation:gateIn .6s cubic-bezier(.22,1,.36,1) both}
+  .gate-box::before{content:"";position:absolute;inset:0;border-radius:20px;padding:1px;pointer-events:none;
+    background:linear-gradient(150deg,rgba(216,169,95,.45),rgba(216,169,95,.06) 38%,transparent 60%,rgba(122,98,214,.22));
+    -webkit-mask:linear-gradient(#000 0 0) content-box,linear-gradient(#000 0 0);-webkit-mask-composite:xor;mask-composite:exclude}
+  @keyframes gateIn{from{opacity:0;transform:translateY(22px) scale(.97)}to{opacity:1;transform:none}}
+  .gate-mark{position:relative;width:60px;height:60px;margin:0 auto 18px;border-radius:16px;
+    background:linear-gradient(145deg,#e6bd74,#9a7434);color:#0b0b0e;font-size:27px;font-weight:700;
+    display:flex;align-items:center;justify-content:center;
+    box-shadow:0 8px 30px -6px rgba(216,169,95,.45),0 0 0 1px rgba(230,189,116,.35) inset;animation:markPulse 4s ease-in-out infinite}
+  @keyframes markPulse{0%,100%{box-shadow:0 8px 30px -6px rgba(216,169,95,.45),0 0 0 1px rgba(230,189,116,.35) inset}50%{box-shadow:0 8px 44px -4px rgba(216,169,95,.65),0 0 0 1px rgba(230,189,116,.45) inset}}
+  .gate-box h2{font-size:20px;margin:0 0 7px;color:#f3f0e8;letter-spacing:.5px}
+  .gate-sub{font-size:12px;color:#8a8a96;margin:0 0 22px;letter-spacing:2.5px}
+  .gate-msg{font-size:13px;line-height:1.85;color:#c9c6bd;margin:0 0 22px}
+  .gate-btn{position:relative;width:100%;padding:13px;font-size:14.5px;letter-spacing:1px;overflow:hidden;
+    background:linear-gradient(135deg,#e2b568,#c1903f);transition:transform .18s ease,box-shadow .18s ease;
+    box-shadow:0 10px 26px -10px rgba(216,169,95,.55)}
+  .gate-btn:hover{transform:translateY(-2px);box-shadow:0 14px 34px -10px rgba(216,169,95,.7)}
+  .gate-btn::after{content:"";position:absolute;top:0;left:-60%;width:40%;height:100%;
+    background:linear-gradient(100deg,transparent,rgba(255,255,255,.28),transparent);animation:sheen 3.2s ease-in-out infinite}
+  @keyframes sheen{0%{left:-60%}55%,100%{left:130%}}
+  .gate-foot{font-size:11px;color:#6f6f7c;line-height:1.7;margin-top:18px;padding-top:14px;border-top:1px solid rgba(255,255,255,.05)}
+  .gate-foot button{background:none;border:0;color:#d8a95f;cursor:pointer;font-size:11px;text-decoration:underline;padding:0}
+  .rate-tabs{display:flex;align-items:center;gap:6px;flex-wrap:wrap;margin:2px 0 14px}
+  .rate-tabs button{background:#191920;border:1px solid #2e2e3a;color:#a8a8b4;border-radius:999px;padding:5px 13px;font-size:12px;cursor:pointer}
+  .rate-tabs button.on{background:rgba(216,169,95,.14);border-color:rgba(216,169,95,.5);color:#d8a95f}
+  .rate-note{font-size:11px;color:#6f6f7c;margin-left:4px}
+  .nsfw-tag{font-size:10px;color:#fff;background:#a8344a;border-radius:4px;padding:2px 6px;margin-left:6px;letter-spacing:.5px}
+  .img-wrap{position:relative;overflow:hidden}
+  .card-img.nsfw{filter:blur(18px);transform:scale(1.06)}
+  .nsfw-cover{position:absolute;inset:0;display:flex;align-items:center;justify-content:center;pointer-events:none;color:#fff;font-size:12px;letter-spacing:.5px;text-shadow:0 1px 6px #000;background:rgba(9,9,12,.25)}
+  .anon-row{display:flex;gap:10px;align-items:flex-start;background:#191920;border:1px solid #2e2e3a;border-radius:9px;padding:11px 12px;margin-bottom:12px;cursor:pointer}
+  .anon-row input{margin-top:3px;accent-color:#d8a95f;width:15px;height:15px;flex:0 0 auto}
+  .anon-row b{font-size:13px;color:#e9e6dd;font-weight:600}
+  .anon-row small{display:block;font-size:11px;color:#8a8a96;line-height:1.7;margin-top:3px}
+  .anon-tag{font-size:10px;color:#a8a8b4;border:1px solid #3a3a46;border-radius:4px;padding:1px 5px;margin-left:6px}
+</style>
+</head>
+<body>
+
+<!-- 登录门：默认显示，未登录或未通过成员验证时整页只有这一层 -->
+<div class="gate" id="gate">
+  <div class="gate-orb a"></div>
+  <div class="gate-orb b"></div>
+  <div class="gate-box">
+    <div class="gate-mark">广</div>
+    <h2>广场 · 小老虎studio</h2>
+    <p class="gate-sub">画师串 · 配方 · 作品</p>
+    <div class="gate-msg" id="gateMsg">本广场仅对「类脑社区」已验证成员开放，请先用 Discord 登录。</div>
+    <button class="btn pri gate-btn" type="button" id="gateBtn">用 Discord 登录</button>
+    <div class="gate-foot" id="gateFoot">登录后我们会核验你的服务器成员身份，不通过则无法浏览。</div>
+  </div>
+</div>
+
+<div class="topbar">
+  <a class="brand" href="/">
+    <div class="mark">广</div>
+    <div>
+      <h1>广场</h1>
+      <p>画师串 · 配方 · 作品</p>
+    </div>
+  </a>
+
+  <div class="tabs" id="typeTabs">
+    <button data-type="all" class="on">全部</button>
+    <button data-type="recipe">配方</button>
+    <button data-type="image">图片</button>
+  </div>
+
+  <div class="cats" id="catTabs">
+    <button data-cat="all" class="on">全部题材</button>
+    <button data-cat="character">人物</button>
+    <button data-cat="scenery">风景</button>
+    <button data-cat="scifi">科幻</button>
+    <button data-cat="fantasy">幻想</button>
+    <button data-cat="other">其他</button>
+  </div>
+
+  <div class="right" id="rightBox"></div>
+</div>
+
+<div class="wrap">
+  <div class="rate-tabs" id="ratingTabs">
+    <button data-rating="sfw" class="on">全年龄</button>
+    <button data-rating="nsfw">NSFW · 18+</button>
+    <button data-rating="all">全部内容</button>
+    <span class="rate-note">默认只显示全年龄内容</span>
+  </div>
+  <div id="notice"></div>
+  <div class="grid" id="grid"></div>
+  <div id="empty" class="empty" hidden>
+    <b>还没有内容</b>
+    登录后点「发帖」，分享你的画师串或作品
+  </div>
+</div>
+
+<div class="modal" id="modal" hidden>
+  <div class="mbox">
+    <div class="mhead">
+      <b>发帖</b>
+      <button type="button" id="mClose">✕</button>
+    </div>
+    <div class="mbody">
+      <div class="row2">
+        <div class="field">
+          <label>类型</label>
+          <select id="fType">
+            <option value="recipe">画师串配方</option>
+            <option value="image">作品图片</option>
+          </select>
+        </div>
+        <div class="field">
+          <label>题材专区</label>
+          <select id="fCat">
+            <option value="character">人物</option>
+            <option value="scenery">风景</option>
+            <option value="scifi">科幻</option>
+            <option value="fantasy">幻想</option>
+            <option value="other">其他</option>
+          </select>
+        </div>
+      </div>
+      <div class="field">
+        <label>内容分级</label>
+        <select id="fRating">
+          <option value="sfw">全年龄（SFW）</option>
+          <option value="nsfw">NSFW · 18+</option>
+        </select>
+      </div>
+      <div class="field">
+        <label>标题</label>
+        <input id="fTitle" maxlength="120" placeholder="比如：雨夜古寺女剑客 · 厚涂配方" />
+      </div>
+      <div class="field" id="promptField">
+        <label>正面提示词</label>
+        <textarea id="fPrompt" rows="5" placeholder="1girl, solo, ..."></textarea>
+      </div>
+      <div class="field" id="negField">
+        <label>负面提示词</label>
+        <textarea id="fNeg" rows="2" placeholder="lowres, bad hands, ..."></textarea>
+      </div>
+      <div class="field">
+        <label>画师串（逗号分隔，可选）</label>
+        <input id="fArtists" placeholder="artist:xxx, artist:yyy" />
+      </div>
+      <div class="field" id="imgField" hidden>
+        <label>图片地址（先贴外链，上传功能待开）</label>
+        <input id="fImg" placeholder="https://..." />
+      </div>
+      <div class="field">
+        <label>备注（可选）</label>
+        <textarea id="fNote" rows="2" placeholder="参数、心得、适用场景"></textarea>
+      </div>
+      <label class="anon-row">
+        <input type="checkbox" id="fAnon" />
+        <span><b>匿名发布</b><small>隐藏你的 Discord 昵称与头像，别人只看到「匿名用户」；你仍可删除自己的帖子</small></span>
+      </label>
+      <div class="mfoot">
+        <button class="btn" type="button" id="mCancel">取消</button>
+        <button class="btn pri" type="button" id="mSubmit">发布</button>
+      </div>
+    </div>
+  </div>
+</div>
+
+<div class="lightbox" id="lightbox" hidden>
+  <button class="close" type="button" id="lbClose">✕</button>
+  <img id="lbImg" alt="" />
+</div>
+
+<div class="toast" id="toast"></div>
+
+<script>
+/* 广场前端：会话与数据全部走 Worker 同源 /api/*，不再依赖 supabase-js */
+const API_ORIGIN = /pages\.dev$/.test(location.hostname) ? 'https://xiaolaohustudio.cc.cd' : '';
+const api = (p) => API_ORIGIN + p;
+
+const CAT_LABEL = { character:'人物', scenery:'风景', scifi:'科幻', fantasy:'幻想', other:'其他' };
+const DENIED_MSG = {
+  cancelled: '你取消了 Discord 授权，未完成登录。',
+  oauth_failed: 'Discord 授权失败，请重新登录。',
+  state_mismatch: '登录校验已过期，请重新登录。',
+  server_misconfigured: '服务器未配置好，请联系管理员。',
+  not_in_guild: '未通过服务器验证：你的账号不在指定 Discord 服务器里。',
+  pending_verification: '未通过服务器验证：请先完成服务器成员筛选（同意规则 / 问卷）。',
+  no_role: '未通过服务器验证：缺少要求的身份组。',
+  member_check_failed: '未通过服务器验证：暂时无法读取你的成员信息，请稍后重试。'
+};
+
+const $ = (s) => document.querySelector(s);
+const state = { type:'all', cat:'all', rating:'sfw', page:0, done:false, loading:false, user:null, verified:false, items:[], deniedMsg:'' };
+
+async function apiJson(path, opts){
+  const o = opts || {};
+  const headers = {};
+  if (o.body !== undefined) headers['Content-Type'] = 'application/json';
+  const r = await fetch(api(path), {
+    method: o.method || 'GET',
+    credentials: 'include',
+    headers,
+    body: o.body
+  });
+  let data = null;
+  try { data = await r.json(); } catch {}
+  return { status: r.status, ok: r.ok, data };
+}
+
+function esc(s){return String(s??'').replace(/[&<>"]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));}
+let toastTimer;
+function toast(msg){
+  const t=$('#toast'); t.textContent=msg; t.classList.add('show');
+  clearTimeout(toastTimer); toastTimer=setTimeout(()=>t.classList.remove('show'),2200);
+}
+function fmtDate(ts){
+  const d=new Date(ts); const now=new Date();
+  const diff=(now-d)/60000;
+  if(diff<1) return '刚刚';
+  if(diff<60) return Math.floor(diff)+' 分钟前';
+  if(diff<1440) return Math.floor(diff/60)+' 小时前';
+  return (d.getMonth()+1)+'/'+d.getDate();
+}
+
+/* ---------- 登录 ---------- */
+
+function signIn(){
+  const url = api('/auth/discord');
+  // Discord 授权页禁止被 iframe 嵌套：在 studio 里内嵌时开新窗口
+  if (window.parent !== window) window.open(url, '_blank', 'noopener');
+  else location.href = url;
+}
+
+function signOut(){
+  // 走 Worker 清掉 HttpOnly 会话 cookie，回根路由后整页重新渲染登录门
+  location.href = api('/auth/logout');
+}
+
+function reverify(){
+  // 成员校验已在 Worker 回调里完成，未通过时重新发起一次 Discord 授权
+  signIn();
+}
+
+/* 登录门：未登录 / 未通过验证时整页只显示这一层，看不到任何帖子 */
+function updateGate(){
+  const g = $('#gate');
+  if (state.user && state.verified) { g.hidden = true; return; }
+  g.hidden = false;
+  const btn = $('#gateBtn');
+  if (state.deniedMsg) {
+    $('#gateMsg').textContent = state.deniedMsg;
+    btn.textContent = '重新登录';
+    btn.onclick = signIn;
+    $('#gateFoot').textContent = '需要通过指定服务器的成员验证后才能浏览广场内容。';
+    return;
+  }
+  if (!state.user) {
+    $('#gateMsg').textContent = '本广场仅对「类脑社区」已验证成员开放，请先用 Discord 登录。';
+    btn.textContent = '用 Discord 登录';
+    btn.onclick = signIn;
+    $('#gateFoot').textContent = '登录后我们会核验你的服务器成员身份，不通过则无法浏览。';
+  } else {
+    $('#gateMsg').textContent = '你的账号未通过成员验证：请确认已加入指定服务器，并完成服务器成员筛选（同意规则 / 问卷）。';
+    btn.textContent = '重新验证';
+    btn.onclick = reverify;
+    $('#gateFoot').innerHTML = '验证通过后才能浏览内容 · <button type="button" id="gateOut">退出登录</button>';
+    const o = $('#gateOut'); if (o) o.onclick = signOut;
+  }
+}
+
+async function initAuth(){
+  let res = null;
+  try { res = await apiJson('/api/me'); } catch {}
+  const params = new URLSearchParams(location.search);
+  const denied = params.get('denied');
+  if (denied) state.deniedMsg = DENIED_MSG[denied] || '未通过服务器验证：请确认已加入指定服务器并完成成员筛选。';
+
+  if (res && res.status === 200 && res.data && res.data.ok && res.data.user) {
+    const u = res.data.user;
+    state.user = { id: u.id, name: u.name, avatar: u.avatar, discordId: u.discordId };
+    state.verified = u.verified === true;
+    if (state.verified) state.deniedMsg = '';
+  } else {
+    state.user = null; state.verified = false;
+  }
+  renderRight(); renderNotice(); updateGate();
+  // 清掉 login / denied 查询参数，避免刷新后重复提示
+  if (params.has('login') || params.has('denied')) history.replaceState(null, '', location.pathname);
+}
+
+function renderRight(){
+  const box = $('#rightBox');
+  if (state.user) {
+    box.innerHTML = `
+      <div class="who">
+        ${state.user.avatar ? `<img src="${esc(state.user.avatar)}" alt="">` : ''}
+        <span>${esc(state.user.name)}</span>
+      </div>
+      <button class="btn" type="button" id="btnPost">发帖</button>
+      <button class="btn" type="button" id="btnOut">退出</button>`;
+    $('#btnPost').onclick = openModal;
+    $('#btnOut').onclick = signOut;
+  } else {
+    box.innerHTML = `<button class="btn pri" type="button" id="btnIn">用 Discord 登录</button>`;
+    $('#btnIn').onclick = signIn;
+  }
+}
+
+function renderNotice(){
+  const n = $('#notice');
+  if (!state.user || !state.verified) {
+    n.innerHTML = `<div class="notice">本广场仅对已通过 Discord 服务器验证的成员开放。</div>`;
+    return;
+  }
+  n.innerHTML = `<div class="notice">已通过验证。默认只显示<b>全年龄</b>内容，NSFW 请用上方开关切换；标记为 NSFW 的图片需点开查看。</div>`;
+}
+
+/* ---------- 列表 ---------- */
+
+async function load(reset){
+  if (state.loading) return;
+  if (reset) { state.page=0; state.done=false; state.items=[]; $('#grid').innerHTML=''; }
+  if (state.done) return;
+  state.loading = true;
+  const q = new URLSearchParams({
+    page: String(state.page + 1),
+    type: state.type, cat: state.cat, rating: state.rating
+  });
+  let res = null;
+  try { res = await apiJson('/api/posts?' + q.toString()); } catch {}
+  state.loading = false;
+  if (!res || res.status !== 200 || !res.data || !res.data.ok) {
+    toast('加载失败，请稍后重试'); return;
+  }
+  const items = res.data.items || [];
+  if (!items.length) {
+    state.done = true;
+    $('#empty').hidden = state.items.length > 0;
+    return;
+  }
+  state.items.push(...items);
+  state.page++;
+  if (res.data.done) state.done = true;
+  render();
+}
+
+function render(){
+  const grid = $('#grid');
+  grid.innerHTML = state.items.map(cardHtml).join('');
+  $('#empty').hidden = state.items.length > 0;
+  bindCards();
+}
+
+function cardHtml(p){
+  const nsfw = p.rating === 'nsfw';
+  const img = p.image_url
+    ? `<div class="img-wrap${nsfw ? ' is-nsfw' : ''}"><img class="card-img${nsfw ? ' nsfw' : ''}" src="${esc(p.image_url)}" alt="" loading="lazy" data-zoom="1" />${nsfw ? '<div class="nsfw-cover">NSFW · 点击查看</div>' : ''}</div>`
+    : '';
+  const artists = (p.artists || '').split(',').map(s=>s.trim()).filter(Boolean).slice(0,3)
+    .map(a=>`<span class="chip">${esc(a)}</span>`).join('');
+  const mine = state.user && state.user.id && String(p.user_id) === String(state.user.id);
+  return `<div class="card" data-id="${esc(p.id)}">
+    ${img}
+    <div class="card-body">
+      <div class="card-hd">
+        <span class="cat-tag">${esc(CAT_LABEL[p.category] || '其他')}</span>
+        ${nsfw ? '<span class="nsfw-tag">NSFW</span>' : ''}
+        ${p.anonymous ? '<span class="anon-tag">匿名</span>' : ''}
+        <span class="type-tag">${p.type === 'recipe' ? '配方' : '图片'}</span>
+        <span style="margin-left:auto">${fmtDate(p.created_at)}</span>
+      </div>
+      <h3>${esc(p.title)}</h3>
+      ${p.prompt ? `<div class="prompt">${esc(p.prompt)}</div>` : ''}
+      ${artists ? `<div class="chips">${artists}</div>` : ''}
+      <div class="card-ft">
+        <span class="name">
+          ${p.avatar ? `<img src="${esc(p.avatar)}" alt="">` : ''}
+          <span>${esc(p.username)}</span>
+        </span>
+        <span class="sp"></span>
+        ${p.prompt ? `<button class="icon-btn" data-copy="${esc(p.prompt)}" type="button">复制</button>` : ''}
+        <button class="icon-btn${p.liked ? ' liked' : ''}" data-like="${esc(p.id)}" type="button">♥ ${p.likes || 0}</button>
+        ${mine ? `<button class="icon-btn" data-del="${esc(p.id)}" type="button">删除</button>` : ''}
+      </div>
+    </div>
+  </div>`;
+}
+
+function bindCards(){
+  document.querySelectorAll('[data-copy]').forEach(b=>{
+    b.onclick = () => { navigator.clipboard.writeText(b.dataset.copy).catch(()=>{}); toast('已复制提示词'); };
+  });
+  document.querySelectorAll('[data-like]').forEach(b=>{
+    b.onclick = async () => {
+      if (!state.user || !state.verified) return toast('请先登录并通过验证');
+      if (b.disabled) return;
+      b.disabled = true;
+      let res = null;
+      try { res = await apiJson('/api/posts/' + encodeURIComponent(b.dataset.like) + '/like', { method:'POST' }); } catch {}
+      b.disabled = false;
+      if (!res || res.status !== 200 || !res.data || !res.data.ok) return toast('操作失败，请稍后重试');
+      const d = res.data;
+      b.classList.toggle('liked', d.liked);
+      b.textContent = '♥ ' + (d.likes || 0);
+      const item = state.items.find(x => String(x.id) === String(b.dataset.like));
+      if (item) { item.liked = d.liked; item.likes = d.likes; }
+    };
+  });
+  document.querySelectorAll('[data-del]').forEach(b=>{
+    b.onclick = async () => {
+      if (!confirm('确定删除这条内容吗？')) return;
+      let res = null;
+      try { res = await apiJson('/api/posts/' + encodeURIComponent(b.dataset.del), { method:'DELETE' }); } catch {}
+      if (!res || res.status !== 200 || !res.data || !res.data.ok) {
+        return toast(res && res.data && res.data.message ? res.data.message : '删除失败');
+      }
+      toast('已删除'); load(true);
+    };
+  });
+  document.querySelectorAll('[data-zoom]').forEach(img=>{
+    img.onclick = () => { $('#lbImg').src = img.src; $('#lightbox').hidden = false; };
+  });
+}
+
+/* ---------- 发帖 ---------- */
+
+function openModal(){
+  if (!state.user) return signIn();
+  if (!state.verified) return toast('需要先通过服务器验证');
+  $('#modal').hidden = false;
+}
+
+function closeModal(){ $('#modal').hidden = true; }
+
+async function submitPost(){
+  const btn = $('#mSubmit');
+  const type = $('#fType').value;
+  const title = $('#fTitle').value.trim();
+  if (!title) return toast('标题不能为空');
+
+  btn.disabled = true; btn.textContent = '发布中…';
+  const anon = $('#fAnon').checked;
+  const payload = {
+    anonymous: anon,
+    username: anon ? '匿名用户' : state.user.name,
+    avatar: anon ? '' : state.user.avatar,
+    type,
+    category: $('#fCat').value,
+    rating: $('#fRating').value,
+    title,
+    content: $('#fNote').value.trim(),
+    prompt: $('#fPrompt').value.trim(),
+    negative: $('#fNeg').value.trim(),
+    artists: $('#fArtists').value.trim(),
+    note: $('#fNote').value.trim(),
+    image_url: type === 'image' ? $('#fImg').value.trim() : null
+  };
+  let res = null;
+  try { res = await apiJson('/api/posts', { method:'POST', body: JSON.stringify(payload) }); } catch {}
+  btn.disabled = false; btn.textContent = '发布';
+  if (!res || res.status !== 200 || !res.data || !res.data.ok) {
+    return toast(res && res.data && res.data.message ? res.data.message : '发布失败，请稍后重试');
+  }
+
+  $('#fTitle').value=''; $('#fPrompt').value=''; $('#fNeg').value='';
+  $('#fArtists').value=''; $('#fNote').value=''; $('#fImg').value=''; $('#fAnon').checked=false;
+  closeModal();
+  toast('已发布');
+  load(true);
+}
+
+/* ---------- 事件 ---------- */
+
+$('#typeTabs').addEventListener('click', e=>{
+  const b = e.target.closest('button[data-type]'); if(!b) return;
+  state.type = b.dataset.type;
+  document.querySelectorAll('#typeTabs button').forEach(x=>x.classList.toggle('on', x===b));
+  load(true);
+});
+$('#catTabs').addEventListener('click', e=>{
+  const b = e.target.closest('button[data-cat]'); if(!b) return;
+  state.cat = b.dataset.cat;
+  document.querySelectorAll('#catTabs button').forEach(x=>x.classList.toggle('on', x===b));
+  load(true);
+});
+$('#ratingTabs').addEventListener('click', e=>{
+  const b = e.target.closest('button[data-rating]'); if(!b) return;
+  state.rating = b.dataset.rating;
+  document.querySelectorAll('#ratingTabs button').forEach(x=>x.classList.toggle('on', x===b));
+  load(true);
+});
+$('#mClose').onclick = closeModal;
+$('#mCancel').onclick = closeModal;
+$('#mSubmit').onclick = submitPost;
+$('#modal').addEventListener('click', e=>{ if(e.target.id==='modal') closeModal(); });
+$('#lbClose').onclick = ()=>{ $('#lightbox').hidden = true; };
+$('#lightbox').addEventListener('click', e=>{ if(e.target.id==='lightbox') $('#lightbox').hidden = true; });
+
+$('#fType').addEventListener('change', function(){
+  const isImg = this.value === 'image';
+  $('#imgField').hidden = !isImg;
+  $('#promptField').hidden = isImg;
+  $('#negField').hidden = isImg;
+});
+
+window.addEventListener('scroll', ()=>{
+  if (window.innerHeight + window.scrollY >= document.body.offsetHeight - 600) load(false);
+});
+
+/* ---------- 启动 ---------- */
+
+(async () => {
+  await initAuth();
+  if (state.user && state.verified) await load(true);
+})();
+
+// studio 内嵌时新窗口完成登录后，回到本页重新同步会话
+async function resync(){
+  if (state.user && state.verified) return;
+  const before = state.user;
+  try { await initAuth(); } catch { return; }
+  if (!before && state.user && state.verified) load(true);
+}
+window.addEventListener('focus', resync);
+document.addEventListener('visibilitychange', ()=>{ if (!document.hidden) resync(); });
+window.addEventListener('storage', resync);
+</script>
+</body>
+</html>

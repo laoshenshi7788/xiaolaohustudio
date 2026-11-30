@@ -1,0 +1,15 @@
+{
+  "name": "plaza",
+  "version": "1.0.0",
+  "private": true,
+  "type": "module",
+  "description": "画师串配方与作品广场（Cloudflare Workers + D1 + R2）",
+  "scripts": {
+    "dev": "wrangler dev",
+    "deploy": "wrangler deploy",
+    "db:init": "wrangler d1 execute plaza --remote --file=schema.sql",
+    "db:init:local": "wrangler d1 execute plaza --local --file=schema.sql",
+    "test": "node test/smoke.mjs",
+    "check": "node --check src/index.js && node --check src/api.js && node --check src/auth.js && node --check src/session.js && node --check src/http.js && node --check src/ui.js && node --check test/smoke.mjs"
+  }
+}
