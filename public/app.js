@@ -1053,6 +1053,123 @@ function closeLightbox() {
 /* 设置                                                                */
 /* ------------------------------------------------------------------ */
 
+/* 出图后端设置（设置面板内的快捷配置，完整版在 /backends 页） */
+let backendsState = null;
+
+function backendCurrent() {
+  if (!backendsState) return null;
+  const list = backendsState.backends || [];
+  const sel = $('#backendSelect');
+  const id = (sel && sel.value) || backendsState.backend;
+  return list.find((b) => b.id === id)
+    || list.find((b) => b.id === backendsState.backend)
+    || list[0]
+    || null;
+}
+
+function renderBackendSelect() {
+  const list = (backendsState.backends || []).filter((b) => b.implemented);
+  const sel = $('#backendSelect');
+  sel.innerHTML = list.map((b) => `<option value="${escapeHtml(b.id)}">${escapeHtml(b.label)}</option>`).join('');
+  sel.value = backendsState.backend;
+  if (!sel.value && list.length) sel.value = list[0].id;
+}
+
+function renderBackendFields() {
+  const box = $('#backendFields');
+  const b = backendCurrent();
+  if (!b) { box.innerHTML = ''; return; }
+  const defs = backendsState.fieldDefs || {};
+  const cfg = b.config || {};
+  box.innerHTML = (b.fields || []).map((k) => {
+    const d = defs[k] || {};
+    const isKey = k === 'apiKey';
+    const isNum = k === 'steps' || k === 'cfgScale';
+    const val = isKey ? '' : (cfg[k] == null ? '' : cfg[k]);
+    const ph = isKey
+      ? (cfg.hasKey ? '已保存，留空则不修改' : (cfg.keyHint || '留空表示不修改'))
+      : (d.placeholder || '');
+    const hint = isKey
+      ? (cfg.keyHint ? `已保存：${cfg.keyHint}（留空则不修改）` : (d.hint || '留空表示不修改'))
+      : (d.hint || '');
+    return `<label class="field">
+      <span class="field-label">${escapeHtml(d.label || k)}</span>
+      <input id="bf_${escapeHtml(k)}" data-bf="${escapeHtml(k)}" type="${isKey ? 'password' : (isNum ? 'number' : 'text')}" value="${escapeHtml(val)}" placeholder="${escapeHtml(ph)}" autocomplete="off" />
+      ${hint ? `<p class="micro">${escapeHtml(hint)}</p>` : ''}
+    </label>`;
+  }).join('');
+}
+
+function setBackendStatus(text, kind) {
+  const st = $('#backendStatus');
+  st.className = 'key-status' + (kind ? ' ' + kind : '');
+  st.innerHTML = `<span class="dot"></span>${escapeHtml(text)}`;
+}
+
+async function loadBackends() {
+  try {
+    const d = await api('/api/backends');
+    backendsState = d;
+    renderBackendSelect();
+    renderBackendFields();
+    setBackendStatus('', '');
+  } catch (e) {
+    backendsState = null;
+    setBackendStatus('后端配置加载失败', 'bad');
+  }
+}
+
+function collectBackend() {
+  const b = backendCurrent();
+  if (!b) return null;
+  const patch = {};
+  (b.fields || []).forEach((k) => {
+    const el = document.getElementById('bf_' + k);
+    if (!el) return;
+    const v = el.value.trim();
+    if (k === 'apiKey' && !v) return; // 留空 = 不修改，别把已存的 Key 清空
+    patch[k] = v;
+  });
+  const body = { backend: $('#backendSelect').value, backends: {} };
+  body.backends[b.id] = patch;
+  return body;
+}
+
+async function saveBackends() {
+  if (!backendsState) return true; // 没加载成功就不阻塞其它设置
+  const body = collectBackend();
+  if (!body) return true;
+  try {
+    const d = await api('/api/backends', { method: 'PUT', body: JSON.stringify(body) });
+    if (d && Array.isArray(d.backends)) {
+      backendsState = d;
+      renderBackendSelect();
+      renderBackendFields();
+    }
+    return true;
+  } catch (e) {
+    toast('出图后端保存失败：' + e.message, true);
+    return false;
+  }
+}
+
+async function testBackend() {
+  setBackendStatus('保存并探测中…', '');
+  if (!(await saveSettings(true))) {
+    setBackendStatus('保存失败，未执行探测', 'bad');
+    return;
+  }
+  try {
+    const r = await api('/api/backends/test', {
+      method: 'POST',
+      body: JSON.stringify({ backend: $('#backendSelect').value })
+    });
+    setBackendStatus(r.message || (r.reachable ? '连接可用' : '连接不可用'), r.reachable ? 'ok' : 'bad');
+  } catch (e) {
+    setBackendStatus('探测失败：' + e.message, 'bad');
+  }
+}
+
 function openSettings() {
   $('#apiKey').value = '';
   $('#apiKey').placeholder = S.config.keyHint || 'pst-xxxxxxxxxxxxxxxxxxxx';
@@ -1095,6 +1212,13 @@ function openSettings() {
   // 令牌
   $('#apiToken').value = S.config.apiToken || '';
 
+  // 出图后端：异步加载，失败只在状态区提示，不影响其它设置
+  backendsState = null;
+  $('#backendSelect').innerHTML = '';
+  $('#backendFields').innerHTML = '';
+  setBackendStatus('加载中…', '');
+  loadBackends();
+
   $('#settingsModal').hidden = false;
   if (!S.config.hasKey) setTimeout(() => $('#apiKey').focus(), 60);
 }
@@ -1124,6 +1248,9 @@ async function saveSettings(silent) {
     llm: collectLlm()
   };
   if (key) body.apiKey = key;
+
+  // 先保存出图后端，失败就别往下走（弹窗保持打开）
+  if (!(await saveBackends())) return false;
 
   try {
     const r = await api('/api/config', { method: 'POST', body: JSON.stringify(body) });
@@ -1305,6 +1432,9 @@ function bindEvents() {
   $('#btnSaveSettings').addEventListener('click', () => saveSettings());
   $('#btnTestLlm').addEventListener('click', testLlm);
   $('#btnFetchModels').addEventListener('click', fetchLlmModels);
+  $('#backendSelect').addEventListener('change', renderBackendFields);
+  $('#btnBackendTest').addEventListener('click', testBackend);
+  $('#btnBackendsPage').addEventListener('click', () => location.assign('/backends'));
   $('#llmPreset').addEventListener('change', applyLlmPreset);
   $('#btnCopyToken').addEventListener('click', async () => {
     const t = $('#apiToken').value;

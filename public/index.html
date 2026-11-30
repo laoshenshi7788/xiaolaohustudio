@@ -392,6 +392,24 @@
     </div>
     <div class="modal-body">
       <div class="settings-sec">
+        <h4>出图后端 <span class="sec-hint">用什么接口出图</span></h4>
+        <label class="field">
+          <span class="field-label">当前后端 <em>只列出已接入的</em></span>
+          <select id="backendSelect"></select>
+        </label>
+        <div id="backendFields"></div>
+        <div class="llm-actions">
+          <button class="btn tiny ghost" id="btnBackendTest" type="button">测试连接</button>
+          <div class="key-status" id="backendStatus"></div>
+        </div>
+        <p class="micro">
+          切换只影响之后新建的出图任务；NovelAI 的 API Key 与上方共用。
+          完整接口清单见
+          <button class="btn tiny ghost" id="btnBackendsPage" type="button" style="padding:0 2px;border:0;background:none;color:var(--gold);text-decoration:underline;font-size:10.5px;line-height:1.6">/backends 页</button>。
+        </p>
+      </div>
+
+      <div class="settings-sec">
         <h4>NovelAI</h4>
         <label class="field">
           <span class="field-label">API Key</span>
