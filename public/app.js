@@ -1788,13 +1788,12 @@ function modelLabel(id) {
 })();
 
 /* ------------------------------------------------------------------ */
-/* 内嵌侧栏：四个参考页不再新开窗口                                     */
+/* 整页导航：每个功能都是独立页面，不再用 iframe 悬浮侧栏               */
 /* ------------------------------------------------------------------ */
 (function initDock() {
   const dock = $('#dock');
   if (!dock) return;
   const frame = $('#dockFrame');
-  const status = $('#dockStatus');
   const ROUTES = {
     artists: '/artists',
     inspire: '/inspire',
@@ -1808,44 +1807,35 @@ function modelLabel(id) {
     agent: '/agent',
     workflow: '/workflow',
     about: '/about',
-    // 广场是独立的 Cloudflare 服务，跨域内嵌（对方 CSP 已放行本机 7788）
+    backends: '/backends',
+    // 广场是独立站点，跨域 iframe 会被浏览器拒绝，改为新标签整页打开
     plaza: 'https://xiaolaohustudio.cc.cd'
   };
-  let active = '';
 
   function open(name) {
-    if (!ROUTES[name]) return;
-    active = name;
-    dock.hidden = false;
-    frame.src = `${ROUTES[name]}?embed=1`;
-    $$('#dockTabs button').forEach((b) => b.classList.toggle('on', b.dataset.dock === name));
-    $$('.dock-open').forEach((b) => b.classList.toggle('on', b.dataset.dock === name));
-    if (status) {
-      status.textContent =
-        name === 'artists' ? '点画师卡「套用」→ 并入左侧画师串'
-        : name === 'recipes' ? '点配方「套用」→ 整条写回风格位'
-        : '只读参考，不改动左侧表单';
+    const url = ROUTES[name];
+    if (!url) return;
+    if (name === 'plaza') {
+      window.open(url, '_blank', 'noopener');
+      return;
     }
+    location.assign(url);
   }
 
+  // 悬浮面板 DOM 保留但不再使用；close() 只做无害清理，供旧消息处理器调用
   function close() {
-    dock.hidden = true;
-    frame.src = 'about:blank';
-    active = '';
+    if (frame) frame.src = 'about:blank';
     $$('#dockTabs button').forEach((b) => b.classList.remove('on'));
     $$('.dock-open').forEach((b) => b.classList.remove('on'));
   }
 
-  $$('.dock-open').forEach((b) =>
-    b.addEventListener('click', () => {
-      if (!dock.hidden && active === b.dataset.dock) close();
-      else open(b.dataset.dock);
-    })
-  );
+  $$('.dock-open').forEach((b) => b.addEventListener('click', () => open(b.dataset.dock)));
   $$('#dockTabs button').forEach((b) => b.addEventListener('click', () => open(b.dataset.dock)));
   $('#dockClose')?.addEventListener('click', close);
   $('#dockOpenTab')?.addEventListener('click', () => {
-    if (ROUTES[active]) window.open(ROUTES[active], '_blank', 'noopener');
+    // 整页导航后没有「当前悬浮页」，从标签高亮态兜底，不抛异常
+    const name = $('#dockTabs button.on')?.dataset.dock;
+    if (name && ROUTES[name]) window.open(ROUTES[name], '_blank', 'noopener');
   });
 
   // 子页 embed 模式下的即时套用

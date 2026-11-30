@@ -6,6 +6,7 @@ const crypto = require('crypto');
 const { spawn, execSync } = require('child_process');
 const express = require('express');
 const AdmZip = require('adm-zip');
+const backends = require('./backends');
 const { ProxyAgent, EnvHttpProxyAgent, setGlobalDispatcher, fetch: undiciFetch } = require('undici');
 
 /* ------------------------------------------------------------------ */
@@ -230,7 +231,7 @@ try {
   /* 轮转失败无所谓 */
 }
 
-const API_URL = 'https://image.novelai.net/ai/generate-image';
+// 出图端点 /ai/generate-image 已迁到 backends.js 的 novelai 分支
 const ACCOUNT_URL = 'https://image.novelai.net/user/subscription';
 const DANBOORU_URL = 'https://danbooru.donmai.us/tags.json';
 
@@ -243,6 +244,10 @@ const PUBLIC_BIND = HOST !== '127.0.0.1' && HOST !== 'localhost';
 /* ------------------------------------------------------------------ */
 
 const DEFAULT_CFG = {
+  /** 出图后端：novelai(默认) / sd-webui / comfyui / openai-image */
+  backend: 'novelai',
+  /** 各后端独立配置（baseUrl / apiKey / model / sampler ...），见 backends.js */
+  backends: {},
   apiKey: '',
   model: 'nai-diffusion-5-full',
   /** 出图间隔：相邻两次请求的发起时刻至少隔这么多秒。50 => 约 50 秒一张 */
@@ -281,12 +286,22 @@ const LLM_PRESETS = [
 function loadCfg() {
   try {
     const raw = JSON.parse(fs.readFileSync(CFG_PATH, 'utf8'));
-    return { ...DEFAULT_CFG, ...raw, llm: { ...DEFAULT_CFG.llm, ...(raw.llm || {}) } };
+    return {
+      ...DEFAULT_CFG,
+      ...raw,
+      backends: raw.backends && typeof raw.backends === 'object' && !Array.isArray(raw.backends)
+        ? raw.backends : {},
+      llm: { ...DEFAULT_CFG.llm, ...(raw.llm || {}) }
+    };
   } catch {
-    return { ...DEFAULT_CFG, llm: { ...DEFAULT_CFG.llm } };
+    return { ...DEFAULT_CFG, backends: {}, llm: { ...DEFAULT_CFG.llm } };
   }
 }
 let cfg = loadCfg();
+/** 当前生效的出图后端；未知值一律回落到 novelai，保证老配置零改动可用 */
+function activeBackend() {
+  return backends.normalize(cfg.backend);
+}
 function saveCfg() {
   fs.writeFileSync(CFG_PATH, JSON.stringify(cfg, null, 2), 'utf8');
 }
@@ -888,6 +903,8 @@ function fatal(msg) {
  * 好处：网络不通或 key 无效时 10 秒内就能给出人话，而不是让队列静默挂几分钟。
  */
 async function preflight() {
+  // 本地 / 第三方出图后端不需要探 NovelAI 额度
+  if (activeBackend() !== 'novelai') return;
   if (!cfg.apiKey.trim()) throw fatal('未配置 API Key，点右上角"设置"填入');
 
   let res;
@@ -919,6 +936,7 @@ async function generateOne(job, index) {
     p.seed != null && p.seed >= 0 ? Math.trunc(p.seed) : Math.floor(Math.random() * 4294967295);
   // 一次多张时按 index 递增，且不能越过 NovelAI 的 seed 上限
   const seed = (baseSeed + index) % 4294967296;
+  const backend = activeBackend();
 
   let attempt = 0;
   const maxAttempts = 6;
@@ -938,108 +956,63 @@ async function generateOne(job, index) {
 
     const payload = buildPayload(p, seed);
 
-    let res;
+    // 出图请求统一分发给 backends.generate；抛出的错误统一带 [后端名] 前缀
+    let rawImage;
     try {
-      res = await fetch(API_URL, {
-        method: 'POST',
-        headers: {
-          'Content-Type': 'application/json',
-          Authorization: `Bearer ${cfg.apiKey.trim()}`,
-          'User-Agent': 'nai-studio/1.0'
-        },
-        body: JSON.stringify(payload),
-        signal: AbortSignal.timeout(cfg.timeoutMs)
-      });
+      rawImage = await backends.generate({ cfg, payload, seed, fetchImpl: netFetch });
     } catch (err) {
-      const netish =
-        err.name === 'TimeoutError' ||
-        /fetch failed|ECONN|ENOTFOUND|EAI_AGAIN|socket|reset/i.test(err.message || '');
+      if (err.fatal) throw err;
 
-      // 网络类问题重试没有意义，两次之后直接报清楚
+      const netish = !!err.netish;
+      // 沿用原有退避语义：网络类两次后放弃，429 等 15 秒，其余递增退避
       if (attempt >= maxAttempts || (netish && attempt >= 2)) {
         if (netish) {
-          throw fatal(`与 NovelAI 的连接中断（${err.message}）。检查代理是否对本机进程生效。`);
+          const e = new Error(err.message);
+          e.fatal = true;
+          throw e;
         }
-        throw new Error(`网络请求失败：${err.message}`);
+        throw err;
       }
-      await sleep(netish ? 1500 * attempt : 3000 * attempt);
+      await sleep(err.status === 429 ? 15000 : netish ? 1500 * attempt : 2500 * attempt);
       continue;
     }
 
-    if (res.ok) {
-      const buf = Buffer.from(await res.arrayBuffer());
-      const png = extractImage(buf);
+    // NovelAI 返回 zip（解包），其余后端返回裸 PNG / JPEG
+    const png = extractImage(rawImage);
 
-      const file = `${Date.now()}-${shortId()}.png`;
-      fs.writeFileSync(path.join(IMG_DIR, file), png);
+    const file = `${Date.now()}-${shortId()}.png`;
+    fs.writeFileSync(path.join(IMG_DIR, file), png);
 
-      // 顺手存一份生成参数，方便以后复现
-      fs.writeFileSync(
-        path.join(IMG_DIR, file.replace(/\.png$/, '.json')),
-        JSON.stringify(
-          {
-            ...payload,
-            parameters: {
-              ...payload.parameters,
-              image: payload.parameters.image ? '[uploaded]' : undefined,
-              reference_image_multiple: payload.parameters.reference_image_multiple
-                ? payload.parameters.reference_image_multiple.map(() => '[uploaded]')
-                : undefined,
-              director_reference_images: payload.parameters.director_reference_images
-                ? payload.parameters.director_reference_images.map(() => '[uploaded]')
-                : undefined
-            },
-            requestedAt: new Date().toISOString()
+    // 顺手存一份生成参数，方便以后复现
+    fs.writeFileSync(
+      path.join(IMG_DIR, file.replace(/\.png$/, '.json')),
+      JSON.stringify(
+        {
+          ...payload,
+          parameters: {
+            ...payload.parameters,
+            image: payload.parameters.image ? '[uploaded]' : undefined,
+            reference_image_multiple: payload.parameters.reference_image_multiple
+              ? payload.parameters.reference_image_multiple.map(() => '[uploaded]')
+              : undefined,
+            director_reference_images: payload.parameters.director_reference_images
+              ? payload.parameters.director_reference_images.map(() => '[uploaded]')
+              : undefined
           },
-          null,
-          2
-        ),
-        'utf8'
-      );
+          requestedAt: new Date().toISOString()
+        },
+        null,
+        2
+      ),
+      'utf8'
+    );
 
-      stats.generated++;
-      recordSuccess();
-      return { file: `/images/${file}`, name: file, seed };
-    }
-
-    const text = await res.text().catch(() => '');
-    let msg = text;
-    try {
-      const j = JSON.parse(text);
-      msg = j.message || j.error || text;
-    } catch {
-      /* 保持原文 */
-    }
-
-    // 402：额度/点数不足 —— 重试没有意义，直接终止整个任务
-    if (res.status === 402) {
-      const e = new Error(`点数不足：${msg}`);
-      e.fatal = true;
-      throw e;
-    }
-
-    // 401：key 失效
-    if (res.status === 401 || res.status === 403) {
-      const e = new Error(`鉴权失败（${res.status}）：请检查 API Key 是否为 pst- 开头的 Persistent Token`);
-      e.fatal = true;
-      throw e;
-    }
-
-    // 429：并发锁 / 限流 —— 等 15 秒再来
-    if (res.status === 429) {
-      if (attempt >= maxAttempts) throw new Error('持续被限流（429），请把出图间隔调大一些再试');
-      await sleep(15000);
-      continue;
-    }
-
-    // 5xx / 其他：短暂退避
-    if (attempt >= maxAttempts) {
-      throw new Error(`生成失败（${res.status}）：${String(msg).slice(0, 300)}`);
-    }
-    await sleep(2500 * attempt);
+    stats.generated++;
+    recordSuccess();
+    return { file: `/images/${file}`, name: file, seed, backend };
   }
 
-  throw new Error('生成失败：重试次数用尽');
+  throw new Error(`[${backend}] 生成失败：重试次数用尽`);
 }
 
 /* ------------------------------------------------------------------ */
@@ -1055,7 +1028,7 @@ async function runWorker() {
       const job = jobs.find((j) => j.status === 'queued');
       if (!job) break;
 
-      if (!cfg.apiKey.trim()) {
+      if (activeBackend() === 'novelai' && !cfg.apiKey.trim()) {
         job.status = 'error';
         job.error = '未配置 API Key';
         recordFail(job, job.error, 'config');
@@ -1193,6 +1166,7 @@ app.get('/workflow', (req, res) => serveFrontend('workflow.html', res));
 app.get('/about', (req, res) => serveFrontend('about.html', res));
 app.get('/gallery', (req, res) => serveFrontend('gallery.html', res));
 app.get('/inspire', (req, res) => serveFrontend('inspire.html', res));
+app.get('/backends', (req, res) => serveFrontend('backends.html', res));
 
 const ok = (res, data) => res.json({ ok: true, ...data });
 const bad = (res, code, message) => res.status(code).json({ ok: false, message });
@@ -1207,6 +1181,7 @@ require('./scheduler')(app, { cfg, ok, bad, undiciFetch, DATA_DIR, RECIPES });
 /** 给前端的配置视图（密钥只给掩码，令牌给出全量以便复制） */
 function configView() {
   return {
+    backend: activeBackend(),
     hasKey: !!cfg.apiKey.trim(),
     keyHint: cfg.apiKey.trim() ? `${cfg.apiKey.trim().slice(0, 5)}••••${cfg.apiKey.trim().slice(-4)}` : '',
     model: cfg.model,
@@ -1227,6 +1202,73 @@ function configView() {
     }
   };
 }
+
+/* ------------------------------------------------------------------ */
+/* 多出图后端：读取 / 合并保存 / 连通性探测                            */
+/* ------------------------------------------------------------------ */
+
+app.get('/api/backends', (req, res) => ok(res, backends.view(cfg)));
+
+app.put('/api/backends', (req, res) => {
+  const b = req.body || {};
+
+  // 从磁盘读一份再合并写回，保证不覆盖 config.json 里的其它字段
+  let disk;
+  try {
+    disk = JSON.parse(fs.readFileSync(CFG_PATH, 'utf8'));
+  } catch {
+    disk = JSON.parse(JSON.stringify(cfg));
+  }
+  if (!disk.backends || typeof disk.backends !== 'object' || Array.isArray(disk.backends)) {
+    disk.backends = {};
+  }
+
+  if (typeof b.backend === 'string') {
+    const next = b.backend.trim();
+    if (!backends.IDS.includes(next)) return bad(res, 400, `未知后端：${next}`);
+    disk.backend = next;
+    cfg.backend = next;
+  }
+
+  if (b.backends && typeof b.backends === 'object' && !Array.isArray(b.backends)) {
+    for (const [id, patch] of Object.entries(b.backends)) {
+      if (!backends.IDS.includes(id) || !patch || typeof patch !== 'object') continue;
+      const next = { ...(disk.backends[id] || {}) };
+      for (const [k, v] of Object.entries(patch)) {
+        if (k === 'clearApiKey') {
+          if (v === true) next.apiKey = '';
+          continue;
+        }
+        if (k === 'apiKey') {
+          // 空串表示「不修改」，避免前端读不到完整密钥时误清空
+          if (typeof v === 'string' && v.trim()) next.apiKey = v.trim();
+          continue;
+        }
+        if (k in backends.FIELDS) next[k] = typeof v === 'string' ? v.trim() : v;
+      }
+      disk.backends[id] = next;
+      // novelai 的 key 与首页设置共用一份，避免两处不一致
+      if (id === 'novelai' && typeof patch.apiKey === 'string' && patch.apiKey.trim()) {
+        disk.apiKey = patch.apiKey.trim();
+        cfg.apiKey = disk.apiKey;
+      }
+    }
+  }
+
+  try {
+    fs.writeFileSync(CFG_PATH, JSON.stringify(disk, null, 2), 'utf8');
+  } catch (err) {
+    return bad(res, 500, `保存配置失败：${err.message}`);
+  }
+  cfg.backends = disk.backends;
+  ok(res, backends.view(cfg));
+});
+
+app.post('/api/backends/test', async (req, res) => {
+  const id = backends.normalize((req.body && req.body.backend) || cfg.backend);
+  const r = await backends.test(cfg, id, netFetch);
+  ok(res, { reachable: r.ok, status: r.status, message: r.message });
+});
 
 app.get('/api/bootstrap', (req, res) => {
   ok(res, {
@@ -2057,7 +2099,9 @@ function createJob(b = {}) {
 }
 
 app.post('/api/jobs', async (req, res) => {
-  if (!cfg.apiKey.trim()) return bad(res, 400, '请先在设置里填入 NovelAI API Key');
+  if (activeBackend() === 'novelai' && !cfg.apiKey.trim()) {
+    return bad(res, 400, '请先在设置里填入 NovelAI API Key');
+  }
 
   const b = req.body || {};
   const prompt = String(b.prompt || '').trim();
@@ -2392,7 +2436,9 @@ async function handleCompose(req, res) {
 }
 
 async function handleAuto(req, res) {
-  if (!cfg.apiKey.trim()) return bad(res, 400, '未配置 NovelAI API Key');
+  if (activeBackend() === 'novelai' && !cfg.apiKey.trim()) {
+    return bad(res, 400, '未配置 NovelAI API Key');
+  }
 
   const { idea, styleHint, useLLM, count, size, steps, guidance, seed, model, recipeId, subject } =
     req.body || {};
@@ -2788,7 +2834,9 @@ async function runTool(name, args = {}) {
     }
 
     case 'generate': {
-      if (!cfg.apiKey.trim()) throw new Error('未配置 NovelAI API Key');
+      if (activeBackend() === 'novelai' && !cfg.apiKey.trim()) {
+        throw new Error('未配置 NovelAI API Key');
+      }
       if (!String(args.prompt || '').trim()) throw new Error('prompt 不能为空');
       const job = createJob({
         prompt: args.prompt,
@@ -3019,7 +3067,9 @@ app.get('/api/vocab/templates', (req, res) => {
 });
 
 app.post('/api/v1/generate', (req, res) => {
-  if (!cfg.apiKey.trim()) return bad(res, 400, '未配置 NovelAI API Key');
+  if (activeBackend() === 'novelai' && !cfg.apiKey.trim()) {
+    return bad(res, 400, '未配置 NovelAI API Key');
+  }
   const b = req.body || {};
   if (!String(b.prompt || '').trim()) return bad(res, 400, 'prompt 不能为空');
 
@@ -3093,7 +3143,7 @@ const LOCAL_URL = `http://127.0.0.1:${PORT}`;
 const APP_INFO = {
   name: '小老虎studio',
   version: '1.0.0',
-  repo: 'laoshenshi7788/nai-studio',
+  repo: 'laoshenshi7788/xiaolaohustudio',
   author: '',
   license: 'MIT',
   desc: 'NovelAI 本地出图工作站：画师串配方 + 节流队列 + 内置词库 + 图片逆向'
@@ -3469,7 +3519,7 @@ const server = app.listen(PORT, HOST, () => {
   console.log(`  → ${shown}`);
   console.log(`  画师库 ${ARTISTS.length} 位 · 图片目录 ${IMG_DIR}`);
   console.log('');
-  if (!cfg.apiKey.trim()) {
+  if (activeBackend() === 'novelai' && !cfg.apiKey.trim()) {
     console.log('  [!] 还没配置 API Key，进页面右上角"设置"填 pst- 开头的 Persistent Token');
   }
   if (!cfg.llm.enabled) {

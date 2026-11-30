@@ -23,6 +23,7 @@
     "sw.js": "public/sw.js",
     "icon-192.png": "public/icon-192.png",
     "icon-512.png": "public/icon-512.png",
+    "backends.html": "public/backends.html",
     "stats.html": "public/stats.html"
   }
 }
