@@ -1721,8 +1721,10 @@ function renderInspire() {
   const anime = S.recipes.filter((r) => ANIME_CATS.includes(r.category || ''));
   const pool = anime.length >= 6 ? anime : S.recipes;
   const n = Math.min(6, pool.length);
+  // 换一批：按偏移量在配方池里轮转，每次点都往后挪一批
+  const off = ((ADV.inspireOffset || 0) % pool.length + pool.length) % pool.length;
   for (let i = 0; i < n; i++) {
-    const r = pool[i % pool.length];
+    const r = pool[(off + i) % pool.length];
     let hash = 0;
     for (const ch of r.id || r.name || '') hash = (hash * 31 + ch.charCodeAt(0)) % 360;
     const b = document.createElement('button');
