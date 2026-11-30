@@ -1,0 +1,203 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1.0" />
+<title>配方库 · 小老虎studio</title>
+<link rel="icon" href="/logo-64.png" />
+<link rel="stylesheet" href="/style.css" />
+<style>
+  body.page { overflow: auto; display: block; }
+  .wrap { max-width: 1120px; margin: 0 auto; padding: 0 22px 80px; }
+
+  .page-head { position: sticky; top: 0; z-index: 10; backdrop-filter: blur(14px); background: rgba(9,9,12,.86); border-bottom: 1px solid var(--line); }
+  .page-head-inner { max-width: 1120px; margin: 0 auto; padding: 0 22px; height: 60px; display: flex; align-items: center; gap: 16px; }
+  .nav { display: flex; gap: 4px; margin-left: auto; flex-wrap: wrap; }
+  .nav a { font-size: 12.5px; color: var(--muted); text-decoration: none; padding: 6px 11px; border-radius: 8px; }
+  .nav a:hover { color: var(--text); background: #1a1a21; }
+  .nav a.on { color: var(--gold); background: var(--gold-soft); }
+
+  .hero { padding: 38px 0 20px; }
+  .hero h1 { font-family: "Songti SC", "Noto Serif SC", Georgia, serif; font-size: 30px; font-weight: 600; letter-spacing: 1px; }
+  .hero p { color: var(--muted); font-size: 13px; margin-top: 8px; line-height: 1.9; max-width: 680px; }
+  .hero b { color: var(--gold); }
+
+  .filters { display: flex; flex-wrap: wrap; gap: 6px; margin: 18px 0 16px; }
+  .filters .chip { cursor: pointer; }
+  .filters .chip.on { color: var(--gold); border-color: rgba(216,169,95,.55); background: var(--gold-soft); }
+
+  .meta-row { font-size: 12px; color: var(--dim); margin-bottom: 14px; }
+
+  .rgrid { display: grid; grid-template-columns: repeat(auto-fill, minmax(340px, 1fr)); gap: 12px; }
+
+  .rcard { border: 1px solid var(--line); border-radius: 13px; background: var(--panel); padding: 14px 15px; display: flex; flex-direction: column; gap: 9px; }
+  .rcard:hover { border-color: #3b3b49; }
+  .rhead { display: flex; align-items: flex-start; justify-content: space-between; gap: 8px; }
+  .rname { font-size: 14px; font-weight: 600; }
+  .rbadge { flex: 0 0 auto; font-size: 10px; padding: 2px 8px; border-radius: 99px; color: #b9a67f; background: rgba(216,169,95,.1); border: 1px solid rgba(216,169,95,.22); }
+  .rnote { font-size: 12px; color: #a9a7a3; line-height: 1.7; }
+  .rartists { display: flex; flex-wrap: wrap; gap: 4px; }
+  .rartists a { font-family: ui-monospace, Menlo, Consolas, monospace; font-size: 10px; color: var(--gold); text-decoration: none; background: rgba(216,169,95,.07); border: 1px solid rgba(216,169,95,.18); border-radius: 4px; padding: 1px 5px; }
+  .rartists a:hover { background: rgba(216,169,95,.18); }
+  .rartists a i { font-style: normal; opacity: .55; margin-left: 3px; }
+  .rprompt { font-family: ui-monospace, Menlo, Consolas, monospace; font-size: 10.5px; line-height: 1.75; color: #9a98a4; background: #08080b; border: 1px solid var(--line); border-radius: 8px; padding: 9px; max-height: 112px; overflow: auto; white-space: pre-wrap; word-break: break-word; }
+  .ractions { display: flex; gap: 6px; margin-top: 2px; }
+  .ractions .btn { padding: 4px 9px; font-size: 11px; border-radius: 6px; }
+  .rneg { font-size: 10.5px; color: var(--dim); line-height: 1.7; }
+
+  .loading { text-align: center; color: var(--dim); font-size: 13px; padding: 60px 0; }
+  .tip { margin-top: 32px; padding: 15px 17px; border-radius: 12px; border: 1px dashed var(--line-2); background: rgba(255,255,255,.015); font-size: 12px; color: var(--dim); line-height: 1.95; }
+  .tip b { color: var(--muted); }
+  .tip code { font-size: 11px; }
+</style>
+</head>
+<body class="page">
+
+<div class="page-head">
+  <div class="page-head-inner">
+    <div class="brand">
+      <div class="brand-mark"><img src="/logo-64.png" alt="" /></div>
+      <div class="brand-text"><h1>小老虎studio</h1><span>配方库</span></div>
+    </div>
+    <nav class="nav">
+      <a href="/">出图台</a>
+      <a href="/artists">画师库</a>
+      <a href="/recipes" class="on">配方库</a>
+      <a href="/about">关于</a>
+      <a href="/docs">API</a>
+    </nav>
+  </div>
+</div>
+
+<div class="wrap">
+  <div class="hero">
+    <h1>画师串 · 成品配方</h1>
+    <p>
+      <b id="total">26</b> 组实测配方，来自《画师集合.xlsx》。每一条的权重、顺序、配套负面都已经调好，
+      是"风格部分"而不是完整提示词——套用后接上你要的主体就能出图。
+      <br />别在配方上再叠画师串，权重会翻倍。
+    </p>
+  </div>
+
+  <div class="filters" id="filters"></div>
+  <div class="meta-row" id="meta">加载中…</div>
+  <div class="rgrid" id="grid"></div>
+
+  <div class="tip">
+    <b>怎么用</b>：点「复制完整串」拿到整段，粘到 NovelAI 后面接主体（如 <code>1girl, solo, hanfu</code>）；
+    或者回<a href="/">出图台</a>在「配方库」里点一下，主体单独写在提示词框里。
+    <br /><b>API</b>：<code>GET /api/recipes/{id}?subject=1girl,solo</code> 直接返回拼好的结果。
+  </div>
+</div>
+
+<div class="toast" id="toast" hidden></div>
+
+<script>
+const EMBEDDED = new URLSearchParams(location.search).has('embed');
+if (EMBEDDED) {
+  document.body.classList.add('embedded');
+  document.querySelector('.page-head')?.setAttribute('hidden', '');
+}
+const $ = (s) => document.querySelector(s);
+let S = { cat: '', items: [], cats: [] };
+
+function esc(s) {
+  return String(s).replace(/[&<>]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;' }[c]));
+}
+
+function toast(msg) {
+  const el = $('#toast');
+  el.textContent = msg;
+  el.hidden = false;
+  clearTimeout(toast._t);
+  toast._t = setTimeout(() => (el.hidden = true), 1800);
+}
+
+async function copy(text) {
+  try { await navigator.clipboard.writeText(text); toast('已复制'); }
+  catch { toast('复制失败'); }
+}
+
+function renderFilters() {
+  const box = $('#filters');
+  box.innerHTML = '';
+  const mk = (label, val) => {
+    const b = document.createElement('button');
+    b.className = 'chip' + (S.cat === val ? ' on' : '');
+    b.textContent = label;
+    b.onclick = () => { S.cat = val; renderFilters(); render(); };
+    box.appendChild(b);
+  };
+  mk('全部', '');
+  for (const c of S.cats) mk(c, c);
+}
+
+function card(r) {
+  const el = document.createElement('div');
+  el.className = 'rcard';
+  const artists = r.artists.map((t) =>
+    `<a href="https://danbooru.donmai.us/posts?tags=${encodeURIComponent(t)}" target="_blank" rel="noopener">${esc(t)}</a>`
+  ).join('');
+
+  el.innerHTML = `
+    <div class="rhead">
+      <div class="rname">${esc(r.name)}</div>
+      <div class="rbadge">${esc(r.category)}</div>
+    </div>
+    <div class="rnote">${esc(r.note)}</div>
+    <div class="rartists">${artists}</div>
+    <div class="rprompt">${esc(r.prompt)}</div>
+    ${r.negative ? `<div class="rneg"><b>负面：</b>${esc(r.negative.replace(/\n/g, ' ').slice(0, 150))}…</div>` : ''}
+    <div class="ractions">
+      <button class="btn tiny primary" data-a="copy">复制完整串</button>
+      <button class="btn tiny" data-a="copyneg">复制负面</button>
+      <button class="btn tiny ghost" data-a="apply">套用到出图台</button>
+    </div>
+  `;
+
+  el.querySelector('[data-a="copy"]').onclick = () => copy(r.prompt.replace(/[,\s]+$/, ''));
+  el.querySelector('[data-a="copyneg"]').onclick = () => copy(r.negative || '');
+  el.querySelector('[data-a="apply"]').onclick = () => {
+    if (EMBEDDED && window.parent !== window) {
+      window.parent.postMessage(
+        { type: 'nai-apply-recipe', recipe: { id: r.id, name: r.name, prompt: r.prompt, negative: r.negative } },
+        location.origin
+      );
+      toast(`已套用「${r.name}」`);
+    } else {
+      localStorage.setItem('nai-studio-pending-recipe', JSON.stringify(r));
+      toast('已暂存，回出图台自动套用');
+    }
+  };
+  return el;
+}
+
+function render() {
+  const grid = $('#grid');
+  grid.innerHTML = '';
+  const list = S.cat ? S.items.filter((r) => r.category === S.cat) : S.items;
+  $('#meta').textContent = `${list.length} 组${S.cat ? ` · ${S.cat}` : ''}`;
+  if (!list.length) {
+    grid.innerHTML = '<div class="loading">这一类暂时没有配方</div>';
+    return;
+  }
+  for (const r of list) grid.appendChild(card(r));
+}
+
+(async () => {
+  try {
+    const res = await fetch('/api/recipes');
+    const d = await res.json();
+    if (!res.ok) throw new Error(d.message || '加载失败');
+    S.items = d.items;
+    S.cats = d.categories;
+    $('#total').textContent = d.total;
+    renderFilters();
+    render();
+  } catch (e) {
+    $('#grid').innerHTML = `<div class="loading">加载失败：${esc(e.message)}</div>`;
+  }
+})();
+</script>
+</body>
+</html>

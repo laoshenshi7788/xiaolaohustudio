@@ -1,0 +1,28 @@
+{
+  "main": "dist/bundle.js",
+  "output": "dist/sea-prep.blob",
+  "disableExperimentalSEAWarning": true,
+  "assets": {
+    "index.html": "public/index.html",
+    "style.css": "public/style.css",
+    "app.js": "public/app.js",
+    "artists.html": "public/artists.html",
+    "inspire.html": "public/inspire.html",
+    "docs.html": "public/docs.html",
+    "method.html": "public/method.html",
+    "recipes.html": "public/recipes.html",
+    "vocab.html": "public/vocab.html",
+    "gallery.html": "public/gallery.html",
+    "logo-64.png": "public/logo-64.png",
+    "inspect.html": "public/inspect.html",
+    "stats.html": "public/stats.html",
+    "agent.html": "public/agent.html",
+    "workflow.html": "public/workflow.html",
+    "about.html": "public/about.html",
+    "manifest.webmanifest": "public/manifest.webmanifest",
+    "sw.js": "public/sw.js",
+    "icon-192.png": "public/icon-192.png",
+    "icon-512.png": "public/icon-512.png",
+    "stats.html": "public/stats.html"
+  }
+}

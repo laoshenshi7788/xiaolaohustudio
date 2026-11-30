@@ -1,0 +1,580 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1.0" />
+<title>小老虎studio · 出图工作站</title>
+<link rel="icon" href="/logo-64.png" />
+<link rel="manifest" href="/manifest.webmanifest" />
+<meta name="theme-color" content="#d8a95f" />
+<meta name="apple-mobile-web-app-capable" content="yes" />
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
+<meta name="apple-mobile-web-app-title" content="小老虎studio" />
+<link rel="stylesheet" href="/style.css" />
+</head>
+<body>
+
+<header class="topbar">
+  <div class="brand">
+    <div class="brand-mark"><img src="/logo-64.png" alt="" /></div>
+    <div class="brand-text">
+      <h1>小老虎studio</h1>
+      <span>画师串 · 节流队列 · 作品墙</span>
+    </div>
+  </div>
+
+  <div class="top-stats">
+    <div class="stat">
+      <span class="stat-label">实测间隔</span>
+      <span class="stat-value" id="statRate">—</span>
+    </div>
+    <div class="stat">
+      <span class="stat-label">已出图</span>
+      <span class="stat-value" id="statTotal">0</span>
+    </div>
+    <div class="stat">
+      <span class="stat-label">队列</span>
+      <span class="stat-value" id="statQueue">空闲</span>
+    </div>
+    <div class="stat stat-tier" id="statTier" hidden>
+      <span class="stat-label">订阅</span>
+      <span class="stat-value" id="tierValue">—</span>
+    </div>
+  </div>
+
+  <nav class="topnav">
+    <button class="dock-open" data-dock="artists" type="button" title="画师串速查">
+      <svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="1.7">
+        <rect x="3" y="4" width="18" height="16" rx="2"></rect>
+        <path d="M3 15l5-5 4 4 3-3 6 6"></path>
+      </svg>
+      画师库
+    </button>
+    <button class="dock-open" data-dock="inspire" type="button" title="全部成品配方，点卡片套用">灵感</button>
+    <button class="dock-open" data-dock="recipes" type="button" title="成品画师串配方">配方</button>
+    <button class="dock-open" data-dock="vocab" type="button" title="内置 danbooru 词库">词库</button>
+    <button class="dock-open" data-dock="gallery" type="button" title="作品图库与批量下载">图库</button>
+    <button class="dock-open" data-dock="plaza" type="button" title="社区广场：分享画师串与作品">广场</button>
+    <button class="dock-open" data-dock="inspect" type="button" title="从图片读回提示词">逆向</button>
+    <button class="dock-open" data-dock="agent" type="button" title="对话式助手">助手</button>
+    <button class="dock-open" data-dock="stats" type="button" title="出图成功 / 失败统计">统计</button>
+    <button class="dock-open" data-dock="about" type="button" title="版本信息与说明">关于</button>
+  </nav>
+
+  <button class="btn ghost" id="btnSettings" type="button">
+    <svg viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="1.7">
+      <circle cx="12" cy="12" r="3"></circle>
+      <path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 1 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 1 1-4 0v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 1 1-2.83-2.83l.06-.06A1.65 1.65 0 0 0 4.6 15a1.65 1.65 0 0 0-1.51-1H3a2 2 0 1 1 0-4h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 1 1 2.83-2.83l.06.06A1.65 1.65 0 0 0 9 4.6a1.65 1.65 0 0 0 1-1.51V3a2 2 0 1 1 4 0v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 1 1 2.83 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82V9a1.65 1.65 0 0 0 1.51 1H21a2 2 0 1 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1z"></path>
+    </svg>
+    设置
+  </button>
+</header>
+
+<main class="layout">
+  <!-- ============ 左：写作台 ============ -->
+  <aside class="composer">
+
+    <section class="block block-ai">
+      <div class="block-head">
+        <h2>AI 编排</h2>
+        <span class="ai-pill" id="aiPill">未开启</span>
+      </div>
+      <p class="block-hint">说一句话，让 Qwen 自己挑画师串和关键词。</p>
+      <textarea id="idea" rows="3" spellcheck="false"
+        placeholder="例：雨夜古寺，女剑客回眸，衣袂带血"></textarea>
+      <div class="ai-row">
+        <select id="styleHint">
+          <option value="">不限定风格</option>
+        </select>
+        <button class="btn tiny primary" id="btnAuto" type="button">交给 AI 出图</button>
+      </div>
+      <div class="ai-plan" id="aiPlan" hidden></div>
+    </section>
+
+    <section class="block">
+      <div class="block-head">
+        <h2>画风预设</h2>
+        <button class="link" id="btnClearStyle" type="button">清空画师串</button>
+      </div>
+      <p class="block-hint">点一个，自动填入画师串 + 风格词。主体提示词自己保留。</p>
+      <div class="preset-grid" id="presetGrid"></div>
+    </section>
+
+    <section class="block">
+      <div class="block-head">
+        <h2>配方库</h2>
+        <span class="recipe-count" id="recipeCount">26 组</span>
+      </div>
+      <p class="block-hint">
+        实测成品串：权重、顺序、负面都调好了。套用后只写主体，整段直接出图——比让模型自己搭稳得多。
+      </p>
+      <details class="fold" id="foldRecipes">
+        <summary>
+          <span>选择配方</span>
+          <em id="recipeSummary">未套用</em>
+        </summary>
+        <div class="fold-body">
+          <div class="chip-row" id="recipeCats"></div>
+          <div class="recipe-list" id="recipeList"></div>
+        </div>
+      </details>
+    </section>
+
+    <section class="block">
+      <div class="block-head">
+        <h2>提示词</h2>
+        <span class="charcount" id="promptCount">0 字符</span>
+      </div>
+
+      <label class="field">
+        <span class="field-label">主体 Prompt</span>
+        <textarea id="prompt" rows="5" spellcheck="false"
+          placeholder="描述你要的画面：1girl, solo, hanfu, holding sword, bamboo forest, mist, full body …"></textarea>
+      </label>
+
+      <div class="template-row" id="templateRow"></div>
+
+      <details class="fold" id="foldArtists">
+        <summary>
+          <span>画师串</span>
+          <em id="artistSummary">未设置</em>
+        </summary>
+        <div class="fold-body">
+          <p class="micro">控制画风的主力。写法：<code>artist:名字</code>，多个用逗号分隔。可加权重 <code>1.3:artist:xxx</code>。</p>
+          <textarea id="artists" rows="4" spellcheck="false" placeholder="artist:wlop, artist:bafu, artist:wanke"></textarea>
+        </div>
+      </details>
+
+      <details class="fold">
+        <summary>
+          <span>风格 / 技法词</span>
+          <em id="styleSummary">未设置</em>
+        </summary>
+        <div class="fold-body">
+          <p class="micro">决定"怎么画"：thick coating、flat color、cinematic lighting …</p>
+          <textarea id="style" rows="3" spellcheck="false" placeholder="thick coating, cinematic lighting, detailed skin"></textarea>
+        </div>
+      </details>
+
+      <details class="fold">
+        <summary>
+          <span>负面提示词</span>
+          <em id="negSummary">未设置</em>
+        </summary>
+        <div class="fold-body">
+          <div class="chip-row" id="negChips"></div>
+          <textarea id="negative" rows="3" spellcheck="false"></textarea>
+        </div>
+      </details>
+
+      <details class="fold fold-preview">
+        <summary>
+          <span>最终提示词预览</span>
+          <em id="finalLen">0</em>
+        </summary>
+        <div class="fold-body">
+          <pre id="finalPrompt" class="final-prompt"></pre>
+          <button class="btn tiny ghost" id="btnCopyFinal" type="button">复制</button>
+        </div>
+      </details>
+    </section>
+
+    <section class="block">
+      <div class="block-head"><h2>参数</h2></div>
+
+      <div class="param-grid">
+        <label class="field">
+          <span class="field-label">模型</span>
+          <select id="model"></select>
+        </label>
+
+        <label class="field">
+          <span class="field-label">尺寸</span>
+          <select id="size"></select>
+        </label>
+
+        <label class="field">
+          <span class="field-label">一次生成</span>
+          <select id="count">
+            <option value="1">1 张</option>
+            <option value="2">2 张</option>
+            <option value="3">3 张</option>
+            <option value="4">4 张</option>
+            <option value="6">6 张</option>
+            <option value="10">10 张</option>
+            <option value="20">20 张</option>
+          </select>
+        </label>
+
+        <label class="field">
+          <span class="field-label">种子 <em>空=随机</em></span>
+          <input id="seed" type="number" min="0" max="4294967295" placeholder="随机" />
+        </label>
+      </div>
+
+      <div class="slider-row">
+        <label>
+          <span>步数 <b id="stepsVal">28</b></span>
+          <input id="steps" type="range" min="10" max="50" value="28" />
+        </label>
+        <label>
+          <span>CFG <b id="cfgVal">5.5</b></span>
+          <input id="guidance" type="range" min="1" max="10" step="0.1" value="5.5" />
+        </label>
+      </div>
+
+      <details class="fold">
+        <summary><span>高级</span><em id="advSummary">k_euler_ancestral · 质量词开</em></summary>
+        <div class="fold-body">
+          <label class="field">
+            <span class="field-label">采样器</span>
+            <select id="sampler">
+              <option value="k_euler_ancestral">Euler Ancestral</option>
+              <option value="k_euler">Euler</option>
+              <option value="k_dpmpp_2m">DPM++ 2M</option>
+              <option value="k_dpmpp_2s_ancestral">DPM++ 2S Ancestral</option>
+              <option value="k_dpmpp_sde">DPM++ SDE</option>
+              <option value="ddim_v3">DDIM v3</option>
+            </select>
+          </label>
+          <label class="field">
+            <span class="field-label">噪声调度</span>
+            <select id="noiseSchedule">
+              <option value="karras">karras</option>
+              <option value="exponential">exponential</option>
+              <option value="polyexponential">polyexponential</option>
+              <option value="native">native</option>
+            </select>
+          </label>
+          <label class="check">
+            <input id="qualityToggle" type="checkbox" checked />
+            <span>自动追加质量词（Quality Tags）</span>
+          </label>
+          <label class="check">
+            <input id="ucPresetHeavy" type="checkbox" checked />
+            <span>负面预设用 Heavy</span>
+          </label>
+        </div>
+      </details>
+    </section>
+
+    <!-- ============ 高级输入：官网同款模块 ============ -->
+    <section class="block block-adv">
+      <div class="block-head">
+        <h2>高级输入</h2>
+        <span class="adv-badge">官网同款</span>
+      </div>
+      <div class="adv-tabs" id="advTabs">
+        <button type="button" data-adv="refs" class="on">参考图</button>
+        <button type="button" data-adv="i2i">图生图</button>
+        <button type="button" data-adv="chars">角色</button>
+        <button type="button" data-adv="chunks">Chunks</button>
+      </div>
+
+      <div class="adv-panel" id="advRefs">
+        <div class="adv-mode">
+          <label class="check"><input type="radio" name="refMode" value="vibe" checked /><span>氛围转移</span></label>
+          <label class="check"><input type="radio" name="refMode" value="precise" /><span>精确参考</span></label>
+        </div>
+        <div class="dropzone" id="refDrop">
+          <b>＋ 添加参考图</b>
+          <span>点击选择，或把图片拖进来 · 最多 16 张</span>
+        </div>
+        <input type="file" id="refFile" accept="image/*" multiple hidden />
+        <div class="ref-list" id="refList"></div>
+        <label class="check"><input id="normalizeRefs" type="checkbox" /><span>自动归一化参考强度（V4+）</span></label>
+        <p class="micro" id="refHint">V4/V5 的氛围转移会先编码参考图，可能额外扣 2 Anlas；精确参考每张扣 5 Anlas。</p>
+      </div>
+
+      <div class="adv-panel" id="advI2i" hidden>
+        <label class="check"><input id="img2imgOn" type="checkbox" /><span>以图生图模式生成</span></label>
+        <div class="dropzone" id="i2iDrop">
+          <b>＋ 上传底图</b>
+          <span>点击选择，或把图片拖进来</span>
+        </div>
+        <input type="file" id="i2iFile" accept="image/*" hidden />
+        <div class="i2i-preview" id="i2iPreview" hidden><img id="i2iThumb" alt="底图预览" /><button class="icon-btn" id="i2iClear" type="button">✕</button></div>
+        <div class="slider-row">
+          <label><span>强度 <b id="i2iStrengthVal">0.50</b></span><input id="i2iStrength" type="range" min="0" max="1" step="0.01" value="0.5" /></label>
+          <label><span>噪声 <b id="i2iNoiseVal">0.00</b></span><input id="i2iNoise" type="range" min="0" max="1" step="0.01" value="0" /></label>
+        </div>
+        <div class="adv-misc">
+          <label class="check"><input id="i2iColorCorrect" type="checkbox" checked /><span>色彩校正</span></label>
+          <label class="check"><input id="i2iAddOriginal" type="checkbox" /><span>保留原图</span></label>
+        </div>
+      </div>
+
+      <div class="adv-panel" id="advChars" hidden>
+        <p class="micro">每个角色单独写提示词；留空坐标则自动排布。正面最多 16 个。</p>
+        <div class="char-list" id="charList"></div>
+        <button class="btn tiny ghost" id="btnAddChar" type="button">＋ 添加角色</button>
+        <div class="char-neg">
+          <button class="link" id="btnToggleNegChars" type="button">展开负面角色提示词</button>
+          <div id="negCharWrap" hidden>
+            <div class="char-list" id="negCharList"></div>
+            <button class="btn tiny ghost" id="btnAddNegChar" type="button">＋ 添加负面角色</button>
+          </div>
+        </div>
+      </div>
+
+      <div class="adv-panel" id="advChunks" hidden>
+        <p class="micro">常用片段存本机，点一下插入主体 Prompt。官网的 Prompt Chunks 就是这个。</p>
+        <div class="chunk-add">
+          <input id="chunkName" type="text" placeholder="片段名，如 电影光" />
+          <input id="chunkText" type="text" placeholder="cinematic lighting, film grain" />
+          <button class="btn tiny primary" id="btnAddChunk" type="button">添加</button>
+        </div>
+        <div class="chip-row" id="chunkList"></div>
+      </div>
+
+      <div class="adv-misc adv-global">
+        <label class="check"><input id="transparentBg" type="checkbox" /><span>透明背景</span></label>
+        <label class="check"><input id="skipCfgEarlySkip" type="checkbox" /><span>跳过 CFG 早期步</span></label>
+      </div>
+    </section>
+
+    <div class="composer-foot">
+      <div class="cost-hint" id="costHint"></div>
+      <button class="btn primary" id="btnGenerate" type="button">
+        <span class="btn-label">开始生成</span>
+        <kbd>Ctrl ↵</kbd>
+      </button>
+    </div>
+  </aside>
+
+  <!-- ============ 右：作品墙 ============ -->
+  <section class="stage">
+    <div class="stage-head">
+      <div class="stage-title">
+        <h2>作品墙</h2>
+        <span class="stage-count" id="wallCount">0 张</span>
+      </div>
+      <div class="stage-actions">
+        <div class="queue-pill" id="queuePill" hidden>
+          <span class="dot"></span>
+          <span id="queueText">生成中</span>
+          <div class="progress"><i id="queueBar"></i></div>
+        </div>
+        <button class="btn tiny ghost" id="btnRefresh" type="button">刷新</button>
+      </div>
+    </div>
+
+    <div class="inspire">
+      <div class="inspire-head">
+        <span>灵感画廊 · 点一下套用配方</span>
+        <button class="link" id="btnInspireMore" type="button">换一批</button>
+      </div>
+      <div class="inspire-row" id="inspireRow"></div>
+    </div>
+
+    <div class="wall" id="wall">
+      <div class="empty" id="emptyState">
+        <div class="empty-art">
+          <svg viewBox="0 0 120 120" fill="none" stroke="currentColor" stroke-width="1.4">
+            <rect x="14" y="22" width="92" height="76" rx="4"/>
+            <circle cx="40" cy="46" r="7"/>
+            <path d="M14 88l26-26 20 20 14-12 24 24"/>
+          </svg>
+        </div>
+        <p class="empty-title">还没有图</p>
+        <p class="empty-sub">左边挑一个画风预设，写句主体提示词，就该出图了。</p>
+      </div>
+    </div>
+  </section>
+</main>
+
+<!-- ============ 设置弹窗 ============ -->
+<div class="modal" id="settingsModal" hidden>
+  <div class="modal-card">
+    <div class="modal-head">
+      <h3>设置</h3>
+      <button class="icon-btn" data-close type="button">✕</button>
+    </div>
+    <div class="modal-body">
+      <div class="settings-sec">
+        <h4>NovelAI</h4>
+        <label class="field">
+          <span class="field-label">API Key</span>
+          <input id="apiKey" type="password" autocomplete="off" placeholder="pst-xxxxxxxxxxxxxxxxxxxx" />
+          <p class="micro">novelai.net → 齿轮 → Account → Get Persistent API Token。只存在本机 <code>data/config.json</code>，不进浏览器存储。</p>
+        </label>
+        <div class="key-status" id="keyStatus"></div>
+
+        <label class="field">
+          <span class="field-label">出图间隔 <em>秒 / 张</em></span>
+          <select id="intervalSeconds">
+            <option value="50">50 秒 / 张（默认）</option>
+            <option value="40">40 秒 / 张</option>
+            <option value="30">30 秒 / 张</option>
+            <option value="60">60 秒 / 张</option>
+            <option value="90">90 秒 / 张（最稳）</option>
+            <option value="10">10 秒 / 张（激进，容易 429）</option>
+          </select>
+          <p class="micro">相邻两次请求的发起时刻至少隔这么久。50 秒 ≈ 1.2 张/分。NovelAI 单账号有并发锁，同时只能跑一个任务，间隔太小只会吃 429 然后自动退避，反而更慢。</p>
+        </label>
+
+        <label class="field">
+          <span class="field-label">出站代理 <em>可空，自动探测</em></span>
+          <input id="proxy" type="text" placeholder="http://127.0.0.1:10808" />
+          <p class="micro">国内直连 NovelAI 会超时。留空时程序会自己找可用代理（自动跳过坏掉的环境变量）；也可以在这里手动指定。</p>
+        </label>
+        <div class="key-status" id="proxyStatus"></div>
+      </div>
+
+      <div class="settings-sec">
+        <h4>AI 编排 <span class="sec-hint">让模型自动搭配画师串</span></h4>
+        <label class="check">
+          <input id="llmEnabled" type="checkbox" />
+          <span>启用 AI 编排（OpenAI 兼容接口）</span>
+        </label>
+        <label class="field">
+          <span class="field-label">接口预设 <em>选 BiOS 自动填地址</em></span>
+          <select id="llmPreset"></select>
+        </label>
+        <label class="field">
+          <span class="field-label">接口地址 <em>只填地址，不填模型</em></span>
+          <input id="llmBaseUrl" type="text" placeholder="https://api.runbios.ai/v1" />
+        </label>
+        <div class="param-grid">
+          <label class="field">
+            <span class="field-label">模型名 <em>可留空</em></span>
+            <input id="llmModel" list="llmModelList" type="text" placeholder="留空 = 接口第一个模型" />
+            <datalist id="llmModelList"></datalist>
+          </label>
+          <label class="field">
+            <span class="field-label">API Key <em id="llmKeyHint">本地可空</em></span>
+            <input id="llmApiKey" type="password" autocomplete="off" placeholder="bios-..." />
+          </label>
+        </div>
+        <label class="field">
+          <span class="field-label">额外参数 <em>JSON，可空</em></span>
+          <input id="llmExtraBody" type="text" placeholder='{"enable_thinking": false}' />
+        </label>
+        <div class="llm-actions">
+          <button class="btn tiny" id="btnFetchModels" type="button">拉取模型</button>
+          <button class="btn tiny" id="btnTestLlm" type="button">测试连接</button>
+          <span class="key-status" id="llmStatus"></span>
+        </div>
+        <div class="llm-diag" id="llmDiag" hidden></div>
+        <p class="micro">
+          <b>这里配的是接口，不是专属模型。</b>选 BiOS 后点「拉取模型」，
+          模型从接口自己的列表里选，换模型不用改代码；留空则自动用第一个。
+          没开也能用，会自动退化成关键词规则匹配。
+        </p>
+      </div>
+
+      <div class="settings-sec">
+        <h4>API 令牌 <span class="sec-hint">给外部程序 / 模型调用</span></h4>
+        <div class="token-row">
+          <input id="apiToken" type="text" readonly />
+          <button class="btn tiny" id="btnCopyToken" type="button">复制</button>
+        </div>
+        <p class="micro">
+          调用 <code>/api/v1/*</code> 时放到请求头 <code>Authorization: Bearer &lt;令牌&gt;</code>。
+          接口清单见 <a href="/docs" target="_blank" rel="noopener">API 文档</a>。
+        </p>
+      </div>
+
+      <div class="settings-sec">
+        <h4>运行状态 <span class="sec-hint">程序在后台常驻，没有黑窗口</span></h4>
+        <div class="llm-actions">
+          <button class="btn tiny danger" id="btnQuit" type="button">退出程序</button>
+          <span class="micro" style="margin:0">退出后界面会断开，需要重新双击 exe 才能再用</span>
+        </div>
+        <p class="micro">
+          日志写在 <code>data/nai-studio.log</code>，出问题把这个文件发出来就能定位。
+        </p>
+      </div>
+
+      <div class="settings-sec">
+        <h4>关于 <span class="sec-hint">版本与更新</span></h4>
+        <p class="micro" id="aboutLine">加载中…</p>
+        <p class="micro" id="aboutRepo" style="margin-top:4px"></p>
+        <div class="llm-actions" style="margin-top:8px">
+          <button class="btn tiny ghost" id="btnCheckUpdate" type="button">检查更新</button>
+          <button class="btn tiny ghost" id="btnAboutPage" type="button">打开关于页</button>
+          <button class="btn tiny ghost" id="btnOpenRepo" type="button" hidden>打开仓库</button>
+        </div>
+        <p class="micro" id="aboutUpdateResult" style="margin-top:6px"></p>
+      </div>
+    </div>
+    <div class="modal-foot">
+      <button class="btn ghost" data-close type="button">取消</button>
+      <button class="btn primary" id="btnSaveSettings" type="button">保存</button>
+    </div>
+  </div>
+</div>
+
+<!-- ============ 看图弹窗 ============ -->
+<div class="lightbox" id="lightbox" hidden>
+  <button class="lb-close" data-close type="button">✕</button>
+  <button class="lb-nav prev" id="lbPrev" type="button">‹</button>
+  <button class="lb-nav next" id="lbNext" type="button">›</button>
+  <div class="lb-inner">
+    <div class="lb-imgwrap"><img id="lbImg" alt="" /></div>
+    <div class="lb-meta">
+      <div class="lb-meta-head">
+        <span class="lb-seed" id="lbSeed">seed —</span>
+        <span class="lb-params" id="lbParams">—</span>
+      </div>
+      <div class="lb-section">
+        <h4>提示词</h4>
+        <p class="lb-prompt" id="lbPrompt"></p>
+      </div>
+      <div class="lb-section" id="lbArtistWrap">
+        <h4>画师串</h4>
+        <p class="lb-prompt" id="lbArtists"></p>
+      </div>
+      <div class="lb-section">
+        <h4>负面</h4>
+        <p class="lb-prompt muted" id="lbNeg"></p>
+      </div>
+      <div class="lb-actions">
+        <button class="btn tiny" id="lbDownload" type="button">下载原图</button>
+        <button class="btn tiny" id="lbRerun" type="button">同参数重画</button>
+        <button class="btn tiny" id="lbCopy" type="button">复制提示词</button>
+        <button class="btn tiny danger" id="lbDelete" type="button">删除</button>
+      </div>
+      <p class="micro lb-hint">← → 切换，Esc 关闭</p>
+    </div>
+  </div>
+</div>
+
+<!-- ============ 内嵌侧栏：画师库 / 配方 / 方法论 / API ============ -->
+<div class="dock" id="dock" hidden>
+  <div class="dock-head">
+    <div class="dock-tabs" id="dockTabs">
+      <button type="button" data-dock="artists">画师库</button>
+      <button type="button" data-dock="inspire">灵感</button>
+      <button type="button" data-dock="recipes">配方</button>
+      <button type="button" data-dock="vocab">词库</button>
+      <button type="button" data-dock="gallery">图库</button>
+      <button type="button" data-dock="plaza">广场</button>
+      <button type="button" data-dock="inspect">逆向</button>
+      <button type="button" data-dock="agent">助手</button>
+      <button type="button" data-dock="stats">统计</button>
+      <button type="button" data-dock="about">关于</button>
+    </div>
+    <button class="icon-btn" id="dockClose" type="button" title="关闭">✕</button>
+  </div>
+  <div class="dock-body"><iframe id="dockFrame" title="侧栏内容" src="about:blank"></iframe></div>
+  <div class="dock-foot">
+    <span id="dockStatus">侧栏里的「套用」会直接写回左侧表单</span>
+    <button class="btn tiny ghost" id="dockOpenTab" type="button">在新标签打开</button>
+  </div>
+</div>
+
+<div class="toast" id="toast" hidden></div>
+
+<script src="/app.js"></script>
+<script>
+  // PWA：安全上下文（https / localhost）下注册离线外壳缓存
+  (function () {
+    if (!('serviceWorker' in navigator)) return;
+    var secure = location.protocol === 'https:' || location.hostname === 'localhost' || location.hostname === '127.0.0.1';
+    if (!secure) return;
+    navigator.serviceWorker.register('/sw.js').catch(function () {});
+  })();
+</script>
+</body>
+</html>

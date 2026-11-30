@@ -1,0 +1,254 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1.0" />
+<title>关于 · 小老虎studio</title>
+<link rel="icon" href="/logo-64.png" />
+<link rel="stylesheet" href="/style.css" />
+<style>
+  body.page { overflow: auto; display: block; background: var(--bg); }
+  .wrap { max-width: 760px; margin: 0 auto; padding: 0 20px 80px; }
+  .page-head { position: sticky; top: 0; z-index: 20; backdrop-filter: blur(14px);
+    background: rgba(9,9,12,.88); border-bottom: 1px solid var(--line); }
+  .page-head-inner { max-width: 760px; margin: 0 auto; padding: 0 20px; height: 54px;
+    display: flex; align-items: center; gap: 10px; }
+  .page-head b { font-family: "Songti SC", Georgia, serif; font-size: 15px; }
+  .nav { display: flex; gap: 4px; margin-left: auto; }
+  .nav a { font-size: 12.5px; color: var(--muted); text-decoration: none; padding: 6px 10px; border-radius: 8px; }
+  .nav a:hover { color: var(--text); background: #1a1a21; }
+  .nav a.on { color: var(--gold); background: var(--gold-soft); }
+
+  .hero { display: flex; align-items: center; gap: 16px; padding: 26px 0 20px; }
+  .hero img { width: 64px; height: 64px; border-radius: 16px; object-fit: cover;
+    box-shadow: 0 8px 24px -8px rgba(216,169,95,.5); }
+  .hero h1 { font-family: "Songti SC", Georgia, serif; font-size: 22px; font-weight: 600; }
+  .hero p { font-size: 12.5px; color: var(--muted); margin-top: 4px; }
+
+  .card { border: 1px solid var(--line); border-radius: 12px; background: #0d0d11; padding: 15px 16px; margin-bottom: 12px; }
+  .card h4 { font-size: 12.5px; color: var(--gold); letter-spacing: .4px; margin-bottom: 10px; }
+  .row { display: flex; justify-content: space-between; gap: 12px; padding: 6px 0; font-size: 12.5px;
+    border-bottom: 1px dashed rgba(255,255,255,.06); }
+  .row:last-child { border-bottom: 0; }
+  .row span:first-child { color: var(--dim); flex: 0 0 auto; }
+  .row span:last-child { color: var(--text); text-align: right; word-break: break-all; }
+  .row code { font-family: ui-monospace, Consolas, monospace; font-size: 11.5px; color: var(--gold); }
+
+  .btns { display: flex; gap: 8px; flex-wrap: wrap; margin-top: 12px; }
+  .btns .btn { font-size: 12px; }
+  .result { margin-top: 10px; font-size: 12px; color: var(--muted); line-height: 1.8; }
+  .result.new { color: var(--gold); }
+  .result.err { color: #e6a196; }
+
+  .feat { display: grid; grid-template-columns: repeat(auto-fill, minmax(200px, 1fr)); gap: 8px; }
+  .feat div { font-size: 12px; color: var(--muted); line-height: 1.7; padding: 7px 10px;
+    background: #121218; border-radius: 8px; border: 1px solid var(--line); }
+  .feat b { color: var(--text); display: block; font-size: 12px; margin-bottom: 2px; }
+  .note { font-size: 11.5px; color: var(--dim); line-height: 1.9; }
+  .note code { color: var(--gold); font-family: ui-monospace, monospace; }
+  body.embedded .wrap { padding-top: 0; }
+
+  details.engine { border: 1px solid var(--line); border-radius: 12px; background: #0d0d11; margin-bottom: 12px; overflow: hidden; }
+  details.engine > summary {
+    padding: 13px 16px; cursor: pointer; font-size: 12.5px; color: var(--gold);
+    list-style: none; display: flex; align-items: center; gap: 8px;
+  }
+  details.engine > summary::-webkit-details-marker { display: none; }
+  details.engine > summary::before { content: '▸'; font-size: 10px; transition: .15s; }
+  details.engine[open] > summary::before { transform: rotate(90deg); }
+  details.engine .inner { padding: 0 16px 14px; }
+  .flow { display: flex; flex-direction: column; }
+  .step { display: flex; gap: 10px; padding: 7px 0; border-bottom: 1px dashed rgba(255,255,255,.06); }
+  .step:last-child { border-bottom: 0; }
+  .step-n { width: 18px; height: 18px; border-radius: 50%; background: rgba(216,169,95,.14);
+    color: var(--gold); display: grid; place-items: center; font-size: 10px; flex: 0 0 auto; margin-top: 2px; }
+  .step-b { font-size: 12px; color: var(--muted); line-height: 1.75; }
+  .step-b b { color: var(--text); }
+  .modes { display: grid; grid-template-columns: repeat(auto-fill, minmax(190px, 1fr)); gap: 7px; margin-top: 8px; }
+  .mode { border: 1px solid var(--line); border-radius: 8px; padding: 8px 10px; background: #121218; }
+  .mode b { display: block; font-size: 12px; color: var(--gold); margin-bottom: 2px; }
+  .mode span { font-size: 11px; color: var(--muted); line-height: 1.65; }
+</style>
+</head>
+<body class="page">
+<script>
+  // 被 dock 以 iframe 嵌入时，隐藏自己的页头，避免和主界面的标签栏叠在一起
+  if (new URLSearchParams(location.search).has('embed')) {
+    document.body.classList.add('embedded');
+    var ph = document.querySelector('.page-head');
+    if (ph) ph.hidden = true;
+  }
+</script>
+
+<div class="page-head">
+  <div class="page-head-inner">
+    <img src="/logo-64.png" alt="" style="width:24px;height:24px;border-radius:6px;object-fit:cover" />
+    <b>小老虎studio</b>
+    <div class="nav">
+      <a href="/">出图</a>
+      <a href="/about" class="on">关于</a>
+    </div>
+  </div>
+</div>
+
+<div class="wrap">
+  <div class="hero">
+    <img src="/icon-192.png" alt="" />
+    <div>
+      <h1 id="appName">小老虎studio</h1>
+      <p id="appDesc">NovelAI 本地出图工作站</p>
+    </div>
+  </div>
+
+  <div class="card">
+    <h4>版本信息</h4>
+    <div class="row"><span>当前版本</span><span id="ver">—</span></div>
+    <div class="row"><span>许可证</span><span id="lic">—</span></div>
+    <div class="row"><span>仓库</span><span id="repo">—</span></div>
+    <div class="row"><span>运行环境</span><span id="runtime">—</span></div>
+    <div class="btns">
+      <button class="btn tiny" id="btnCheck" type="button">检查更新</button>
+      <button class="btn tiny ghost" id="btnRepo" type="button" hidden>打开仓库</button>
+    </div>
+    <div class="result" id="result"></div>
+  </div>
+
+  <div class="card">
+    <h4>它是什么</h4>
+    <div class="feat">
+      <div><b>出图队列</b>按官方速率节流，一次排多少张都行</div>
+      <div><b>46 组配方</b>3D / 官方立绘 / 厚涂 / 赛璐璐 一键套用</div>
+      <div><b>词库匹配</b>4.9 万条 danbooru，tag 保证真实存在</div>
+      <div><b>提示词工作流</b>一句话五步走，弱模型也能跑</div>
+      <div><b>图片逆向</b>读回 NovelAI 原图的提示词与参数</div>
+      <div><b>对话助手</b>自然语言改参数、出图</div>
+    </div>
+  </div>
+
+  <details class="engine">
+    <summary>提示词匹配引擎是怎么工作的</summary>
+    <div class="inner">
+      <p class="note" style="margin-bottom:10px">
+        核心原则一条：<b style="color:var(--gold)">tag 必须来自真实词库，模型只负责挑选，不负责创作。</b>
+        让模型自由写 tag 最常出的问题是编造不存在的词——看着合理，但 danbooru 里没有，NovelAI 只会当噪声忽略。
+      </p>
+
+      <div class="flow">
+        <div class="step"><span class="step-n">1</span><div class="step-b"><b>选画风配方</b>从 46 组现成画师串里挑一组最接近的，不现场编画师。</div></div>
+        <div class="step"><span class="step-n">2</span><div class="step-b"><b>检索并挑选 tag</b>中文概念匹配 4.9 万条词库，模型从候选里选；候选缺失可补充，但必须过词库校验。</div></div>
+        <div class="step"><span class="step-n">3</span><div class="step-b"><b>定镜头光线构图</b>从固定枚举里各选一个，不许自创，保证语法有效。</div></div>
+        <div class="step"><span class="step-n">4</span><div class="step-b"><b>配负面词</b>从负面词池里挑，保证拼写规范。</div></div>
+        <div class="step"><span class="step-n">5</span><div class="step-b"><b>拼接</b>纯代码完成，不消耗模型调用，拼完可直接出图。</div></div>
+      </div>
+
+      <div class="modes">
+        <div class="mode"><b>遵循</b><span>贴着描述来，5-8 个 tag，不加氛围词。</span></div>
+        <div class="mode"><b>发散</b><span>补环境、光线质感、情绪，10-18 个。</span></div>
+        <div class="mode"><b>简洁</b><span>只留核心主体，4-6 个。</span></div>
+      </div>
+
+      <p class="note" style="margin-top:10px">
+        检索分三档：<b>整词命中</b>（「长发」对 <code>long_hair</code>，最可信）、
+        <b>单字概念</b>（「雨」「夜」「剑」，要求热度够高）、
+        <b>部分重合</b>（「古寺」对「寺庙」，按字数比例打分并限量）。
+        同时排除了角色名标签和「的/了/在」这类虚词的误命中。
+      </p>
+      <p class="note" style="margin-top:6px">
+        已知局限：字面匹配理解不了语义矛盾——写「长发」时候选里仍可能出现 <code>short_hair</code>，
+        要靠模型挑选时排除，模型弱的时候需要手动删。
+      </p>
+    </div>
+  </details>
+
+  <div class="card">
+    <h4>数据与来源</h4>
+    <div class="row"><span>词库</span><span>danbooru 标签库，49,856 条（含中文对照与热度）</span></div>
+    <div class="row"><span>画师库</span><span>内置 108 位 + 支持自行导入</span></div>
+    <div class="row"><span>配方</span><span>来源于公开画师串整理（画师集合 xlsx / nai4 预设）</span></div>
+    <div class="row"><span>出图接口</span><span>NovelAI 官方 API</span></div>
+  </div>
+
+  <div class="card">
+    <h4>开发者接口</h4>
+    <p class="note">
+      这不是填 API Key 的地方。密钥在「设置 → NovelAI」里填。
+      这里指的是本程序对外暴露的本地 HTTP 接口，给外部脚本或自动化工具调用用的。
+    </p>
+    <div class="row"><span>地址</span><span><code>http://127.0.0.1:7788/api/v1/*</code></span></div>
+    <div class="row"><span>认证</span><span>请求头 <code>Authorization: Bearer &lt;令牌&gt;</code>，令牌在设置页可查看</span></div>
+    <div class="btns">
+      <button class="btn tiny ghost" id="btnDocs" type="button">查看接口文档</button>
+    </div>
+  </div>
+
+  <div class="card">
+    <h4>说明</h4>
+    <p class="note">
+      本工具只是 NovelAI 官方 API 的本地客户端，<b>需要你自己的付费订阅和 API 令牌</b>。<br />
+      请遵守 NovelAI 服务条款：仅限个人使用，禁止转售、共享令牌或绕过限速。<br />
+      国内网络环境必须先有可用代理，否则所有功能都无法连接。<br />
+      运行时数据在程序目录的 <code>data/</code> 下，迁移电脑时带上它即可。
+    </p>
+  </div>
+</div>
+
+<script>
+(function () {
+  'use strict';
+  var $ = function (s) { return document.querySelector(s); };
+  var info = null;
+
+  fetch('/api/app-info')
+    .then(function (r) { return r.ok ? r.json() : {}; })
+    .then(function (d) {
+      info = d || {};
+      $('#appName').textContent = info.name || '小老虎studio';
+      $('#appDesc').textContent = info.desc || 'NovelAI 本地出图工作站';
+      $('#ver').textContent = 'v' + (info.version || '—');
+      $('#lic').textContent = info.license || '—';
+      $('#runtime').textContent = 'Node ' + (info.nodeVersion || '') + ' · Windows';
+      if (info.repo) {
+        $('#repo').textContent = info.repo;
+        var b = $('#btnRepo');
+        b.hidden = false;
+        b.onclick = function () { window.open('https://github.com/' + info.repo, '_blank', 'noopener'); };
+      } else {
+        $('#repo').textContent = '未配置（上传后在 server.js 的 APP_INFO.repo 填 owner/repo）';
+      }
+    })
+    .catch(function () {
+      $('#ver').textContent = '读取失败';
+    });
+
+  $('#btnCheck').onclick = async function () {
+    var out = $('#result');
+    var btn = this;
+    out.className = 'result';
+    out.textContent = '正在检查…';
+    btn.disabled = true;
+    try {
+      var r = await fetch('/api/update-check');
+      var d = await r.json();
+      if (!d.configured) {
+        out.textContent = '尚未配置 GitHub 仓库，无法检查更新';
+      } else if (!d.ok) {
+        out.className = 'result err';
+        out.textContent = '检查失败：' + (d.error || ('HTTP ' + d.status));
+      } else if (d.hasUpdate) {
+        out.className = 'result new';
+        out.innerHTML = '发现新版本 <b>' + d.latest + '</b>（当前 ' + d.current + '）' +
+          (d.url ? ' · <a href="' + d.url + '" target="_blank" rel="noopener" style="color:var(--gold)">查看发布页</a>' : '');
+      } else {
+        out.textContent = '已是最新版本 ' + d.current;
+      }
+    } catch (e) {
+      out.className = 'result err';
+      out.textContent = '检查失败：' + e.message;
+    } finally {
+      btn.disabled = false;
+    }
+  };
+})();
+</script>
+</body>
+</html>

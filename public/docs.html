@@ -1,0 +1,389 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1.0" />
+<title>API 文档 · 小老虎studio</title>
+<link rel="icon" href="/logo-64.png" />
+<link rel="stylesheet" href="/style.css" />
+<style>
+  body.page { overflow: auto; display: block; }
+  .wrap { max-width: 900px; margin: 0 auto; padding: 0 22px 90px; }
+
+  .page-head { position: sticky; top: 0; z-index: 10; backdrop-filter: blur(14px); background: rgba(9,9,12,.86); border-bottom: 1px solid var(--line); }
+  .page-head-inner { max-width: 900px; margin: 0 auto; padding: 0 22px; height: 60px; display: flex; align-items: center; gap: 16px; }
+  .nav { display: flex; gap: 4px; margin-left: auto; }
+  .nav a { font-size: 12.5px; color: var(--muted); text-decoration: none; padding: 6px 11px; border-radius: 8px; }
+  .nav a:hover { color: var(--text); background: #1a1a21; }
+  .nav a.on { color: var(--gold); background: var(--gold-soft); }
+
+  h1.big { font-family: "Songti SC", "Noto Serif SC", Georgia, serif; font-size: 30px; font-weight: 600; letter-spacing: 1px; padding: 40px 0 6px; }
+  .lede { color: var(--muted); font-size: 13px; line-height: 1.9; max-width: 640px; }
+
+  h2 { font-size: 16px; font-weight: 600; margin: 44px 0 12px; padding-bottom: 9px; border-bottom: 1px solid var(--line); }
+  h3 { font-size: 13px; font-weight: 600; margin: 22px 0 8px; color: var(--text); }
+  p { font-size: 13px; color: #b3b1ad; line-height: 1.95; margin: 9px 0; }
+  ul { margin: 8px 0 8px 18px; }
+  li { font-size: 13px; color: #b3b1ad; line-height: 1.95; }
+
+  pre {
+    background: #0a0a0e; border: 1px solid var(--line); border-radius: 10px;
+    padding: 13px 15px; overflow-x: auto; margin: 10px 0; position: relative;
+  }
+  pre code { font-family: ui-monospace, Menlo, Consolas, monospace; font-size: 11.5px; line-height: 1.85; color: #d4d2ce; background: none; padding: 0; }
+  .copy {
+    position: absolute; top: 8px; right: 8px; font-size: 10.5px;
+    color: var(--muted); background: #1b1b22; border: 1px solid var(--line-2);
+    padding: 3px 8px; border-radius: 6px; opacity: 0; transition: .15s;
+  }
+  pre:hover .copy { opacity: 1; }
+  .copy:hover { color: var(--gold); }
+
+  table { width: 100%; border-collapse: collapse; margin: 12px 0; font-size: 12px; }
+  th, td { text-align: left; padding: 8px 10px; border-bottom: 1px solid var(--line); vertical-align: top; }
+  th { color: var(--dim); font-weight: 500; font-size: 11px; letter-spacing: .5px; }
+  td code { font-size: 11px; }
+  .m { font-family: ui-monospace, Menlo, Consolas, monospace; font-size: 11px; color: var(--gold); }
+  .get { color: #7fb0d8; } .post { color: #8fc98f; }
+
+  .note {
+    border-left: 2px solid var(--gold); background: rgba(216,169,95,.06);
+    padding: 11px 15px; border-radius: 0 9px 9px 0; margin: 14px 0;
+    font-size: 12.5px; color: #c2b79f; line-height: 1.85;
+  }
+  .note b { color: var(--gold); }
+  .warn { border-left-color: var(--red); background: rgba(224,112,94,.06); color: #cfada6; }
+  .warn b { color: var(--red); }
+</style>
+</head>
+<body class="page">
+
+<div class="page-head">
+  <div class="page-head-inner">
+    <div class="brand">
+      <div class="brand-mark"><img src="/logo-64.png" alt="" /></div>
+      <div class="brand-text"><h1>小老虎studio</h1><span>API</span></div>
+    </div>
+    <nav class="nav">
+      <a href="/">出图台</a>
+      <a href="/artists">画师库</a>
+      <a href="/recipes">配方库</a>
+      <a href="/about">关于</a>
+      <a href="/docs" class="on">API 文档</a>
+    </nav>
+  </div>
+</div>
+
+<div class="wrap">
+  <h1 class="big">API</h1>
+  <p class="lede">
+    一套 HTTP 接口，让任何程序或模型都能出图。最省事的用法是把一句话丢给
+    <span class="m">/api/v1/auto</span>，服务端会自己从画师库里挑画师串、写关键词，然后排队生成。
+  </p>
+
+  <h2>1. 鉴权</h2>
+  <p>所有 <span class="m">/api/v1/*</span> 都需要令牌。令牌在启动日志里打印，也可以在出图台的「API」页复制。</p>
+  <pre><code>Authorization: Bearer &lt;你的 apiToken&gt;</code><button class="copy">复制</button></pre>
+  <p>画师库相关接口（<span class="m">/api/artists*</span>）、<span class="m">/api/presets</span>、<span class="m">/api/openapi.json</span> 是公开的，不需要令牌。</p>
+
+  <h2>2. 端点一览</h2>
+  <table>
+    <thead><tr><th style="width:70px">方法</th><th>路径</th><th>作用</th></tr></thead>
+    <tbody>
+      <tr><td class="get">GET</td><td class="m">/api/artists?q=&amp;style=&amp;limit=</td><td>搜画师（公开）</td></tr>
+      <tr><td class="get">GET</td><td class="m">/api/artists/{tag}</td><td>单个画师详情（公开）</td></tr>
+      <tr><td class="get">GET</td><td class="m">/api/artists/verify/{tag}</td><td>到 Danbooru 校验 tag 是否存在（公开）</td></tr>
+      <tr><td class="get">GET</td><td class="m">/api/presets</td><td>风格预设、模型、尺寸清单（公开）</td></tr>
+      <tr><td class="get">GET</td><td class="m">/api/openapi.json</td><td>OpenAPI 3.1 描述（公开）</td></tr>
+      <tr><td class="post">POST</td><td class="m">/api/v1/compose</td><td>只要编排结果，不出图</td></tr>
+      <tr><td class="post">POST</td><td class="m">/api/v1/auto</td><td>一句话 → 自动搭配 + 出图</td></tr>
+      <tr><td class="post">POST</td><td class="m">/api/v1/generate</td><td>给定提示词直接出图</td></tr>
+      <tr><td class="get">GET</td><td class="m">/api/v1/jobs/{id}</td><td>查任务状态与图片地址</td></tr>
+      <tr><td class="get">GET</td><td class="m">/api/v1/jobs</td><td>最近任务列表</td></tr>
+      <tr><td class="post">POST</td><td class="m">/api/v1/jobs/{id}/cancel</td><td>取消任务</td></tr>
+      <tr><td class="get">GET</td><td class="m">/api/v1/llm-guide</td><td>给 LLM 用的 system prompt + 画师清单</td></tr>
+      <tr><td class="get">GET</td><td class="m">/api/tools/*</td><td>工具层：查画师、拼提示词（公开）</td></tr>
+      <tr><td class="get">GET</td><td class="m">/api/recipes</td><td>26 组实测配方（公开）</td></tr>
+      <tr><td class="post">POST</td><td class="m">/api/v1/tool-call</td><td>工具统一分发，给 agent 循环用</td></tr>
+    </tbody>
+  </table>
+
+  <h2>3. 一句话出图</h2>
+  <p>把中文创意交给它，自己不用管画师串和关键词。</p>
+  <pre><code>curl -X POST http://127.0.0.1:7788/api/v1/auto \
+  -H "Authorization: Bearer &lt;你的 apiToken&gt;" \
+  -H "Content-Type: application/json" \
+  -d '{
+    "idea": "雨夜古寺，女剑客回眸，衣袂带血",
+    "count": 1,
+    "size": "832x1216"
+  }'</code><button class="copy">复制</button></pre>
+
+  <p>返回里带 <span class="m">plan</span>，能看清模型到底挑了谁、写了什么：</p>
+  <pre><code>{
+  "ok": true,
+  "jobId": "a1b2c3d4e5",
+  "source": "llm",
+  "plan": {
+    "artists": ["yoshitaka amano", "wlop", "modare"],
+    "style": "ink wash painting, cinematic lighting, muted colors",
+    "subject": "1girl, solo, long black hair, hanfu, holding sword, temple, rain, night, looking back, blood",
+    "negative": "lowres, bad anatomy, bad hands, text, watermark",
+    "note": "水墨质感靠天野喜孝，厚涂光效补 wlop，暗调氛围用 modare"
+  },
+  "prompt": "artist:yoshitaka amano, artist:wlop, artist:modare, ink wash painting, ..."
+}</code><button class="copy">复制</button></pre>
+
+  <div class="note">
+    <b>没接 LLM 也能用。</b>编排模型没配置或连不上时，会自动退化成规则匹配（按中文关键词命中画师库），
+    返回里 <span class="m">source</span> 为 <span class="m">"fallback"</span>，并把原因放在 <span class="m">error</span> 里。
+    不会因为模型挂了就出不了图。
+  </div>
+
+  <h2>4. 直接出图</h2>
+  <p>自己写提示词的时候用这个。最终提示词 = 画师串 + 风格词 + 主体，三段分开传，方便单独调。</p>
+  <pre><code>curl -X POST http://127.0.0.1:7788/api/v1/generate \
+  -H "Authorization: Bearer &lt;你的 apiToken&gt;" \
+  -H "Content-Type: application/json" \
+  -d '{
+    "prompt": "1girl, solo, hanfu, bamboo forest, mist, full body",
+    "artists": "artist:wlop, artist:wanke",
+    "style": "thick coating, cinematic lighting",
+    "negative": "lowres, bad hands",
+    "size": "832x1216",
+    "count": 2
+  }'</code><button class="copy">复制</button></pre>
+
+  <h3>参数</h3>
+  <table>
+    <thead><tr><th style="width:110px">字段</th><th style="width:70px">类型</th><th>说明</th></tr></thead>
+    <tbody>
+      <tr><td class="m">prompt</td><td>string</td><td>必填。主体 tag，英文逗号分隔</td></tr>
+      <tr><td class="m">artists</td><td>string</td><td>画师串，如 <code>artist:wlop, artist:ciloranko</code></td></tr>
+      <tr><td class="m">style</td><td>string</td><td>画法/光线/材质词</td></tr>
+      <tr><td class="m">negative</td><td>string</td><td>负面词，不传用默认修复词</td></tr>
+      <tr><td class="m">size</td><td>string</td><td><code>832x1216</code> / <code>1216x832</code> / <code>1024x1024</code> / <code>1472x1472</code> 等</td></tr>
+      <tr><td class="m">count</td><td>int</td><td>1–20，按全局间隔逐张排队</td></tr>
+      <tr><td class="m">steps</td><td>int</td><td>默认 28。&gt;28 步会扣点数</td></tr>
+      <tr><td class="m">guidance</td><td>float</td><td>CFG，默认 5.5</td></tr>
+      <tr><td class="m">seed</td><td>int</td><td>不传随机；传了之后同参数可复现</td></tr>
+    </tbody>
+  </table>
+
+  <h2>5. 取图</h2>
+  <p>生成是异步的，任务进队列后逐张出。轮询 <span class="m">/api/v1/jobs/{id}</span>，<span class="m">status</span> 变 <span class="m">done</span> 就取 <span class="m">images[].absoluteUrl</span>。</p>
+  <pre><code>curl "http://127.0.0.1:7788/api/v1/jobs/a1b2c3d4e5" \
+  -H "Authorization: Bearer &lt;你的 apiToken&gt;"</code><button class="copy">复制</button></pre>
+
+  <p>Python 轮询示例：</p>
+  <pre><code>import time, requests
+
+BASE = "http://127.0.0.1:7788"
+H = {"Authorization": "Bearer &lt;你的 apiToken&gt;"}
+
+job = requests.post(f"{BASE}/api/v1/auto", headers=H, json={
+    "idea": "雪夜山道，白衣剑客撑伞",
+    "count": 1,
+}).json()
+
+while True:
+    info = requests.get(f"{BASE}/api/v1/jobs/{job['jobId']}", headers=H).json()["job"]
+    if info["status"] in ("done", "error", "canceled"):
+        break
+    time.sleep(3)
+
+for img in info["images"]:
+    print(img["absoluteUrl"], img["seed"])</code><button class="copy">复制</button></pre>
+
+  <h2>6. 接 Qwen3-8B</h2>
+  <p>
+    两种接法，看你想让模型做到哪一步。
+  </p>
+
+  <h3>接法 A：模型只负责写词（推荐）</h3>
+  <p>
+    你把 <span class="m">/api/v1/llm-guide</span> 拿到的 <span class="m">systemPrompt</span> 当作 Qwen 的 system 消息，
+    让它输出 <span class="m">{artists, style, subject, negative}</span> 这段 JSON，你再自己调
+    <span class="m">/api/v1/generate</span>。控制权在你手里，出问题好排查。
+  </p>
+  <pre><code># 1) 取给模型用的 system prompt
+curl http://127.0.0.1:7788/api/v1/llm-guide \
+  -H "Authorization: Bearer &lt;你的 apiToken&gt;"
+
+# 2) 把返回的 systemPrompt 塞给 Qwen，拿回 JSON
+# 3) 用那份 JSON 调 /api/v1/generate</code><button class="copy">复制</button></pre>
+
+  <h3>接法 B：服务端全包</h3>
+  <p>
+    在出图台「设置 → AI 编排」里选接口预设（BiOS / Ollama / vLLM / 百炼都行，只要是 OpenAI 兼容接口），
+    然后点「拉取模型」——程序会从接口自己的 <span class="m">/v1/models</span> 读回可用模型，点选即可。
+    <b>模型名可以留空</b>，留空时自动用列表第一个；换模型不用改一行代码。
+    之后 <span class="m">/api/v1/auto</span> 自己会调模型、校验画师名、拼提示词、排队。模型返回的画师如果不在库里，
+    会被自动丢弃并在 <span class="m">droppedArtists</span> 里告诉你。
+  </p>
+  <table>
+    <thead><tr><th style="width:150px">接口预设</th><th>baseUrl</th><th>模型名</th></tr></thead>
+    <tbody>
+      <tr><td>BiOS · 聚合接口</td><td class="m">https://api.runbios.ai/v1</td><td>点「拉取模型」，从列表选（如 gemma4 12b 对应 slug）</td></tr>
+      <tr><td>本地 Ollama</td><td class="m">http://127.0.0.1:11434/v1</td><td>拉取，或 <span class="m">qwen3:8b</span></td></tr>
+      <tr><td>本地 vLLM / LM Studio</td><td class="m">http://127.0.0.1:8000/v1</td><td>拉取</td></tr>
+      <tr><td>阿里云百炼</td><td class="m">https://dashscope.aliyuncs.com/compatible-mode/v1</td><td>拉取</td></tr>
+      <tr><td>硅基流动</td><td class="m">https://api.siliconflow.cn/v1</td><td>拉取</td></tr>
+    </tbody>
+  </table>
+  <div class="note">
+    <b>连不上先看「测试连接」的三行诊断。</b>它分别检查接口地址、模型列表、真实对话，
+    把笼统的 <code>fetch failed</code> 翻成「连接被拒绝 / 域名解析失败 / invalid API key」这类可操作提示。
+    BiOS 的 Key 以 <code>bios-</code> 开头，需要有 serverless 权限；本地接口 Key 可空。
+  </div>
+  <div class="note">
+    <b>模型的思考模式会拖慢速度。</b>如果响应很慢或返回里夹着思考过程，在「额外参数」里填
+    <code>{"enable_thinking": false}</code>，Ollama 则可以在模型名后加 <code>/no_think</code>。
+  </div>
+
+  <h2>7. 出图节奏</h2>
+  <div class="note warn">
+    <b>NovelAI 单账号有并发锁</b>，同时只能跑一个任务，第二张请求会直接 429。
+    所以这里的队列是全局单并发 + 固定间隔（默认 50 秒一张），<b>调小间隔不会更快，只会不停吃 429 然后退避</b>。
+    真实速度上限是单张生成耗时。
+  </div>
+
+  <h2>8. 错误码</h2>
+  <table>
+    <thead><tr><th style="width:80px">状态</th><th>含义</th></tr></thead>
+    <tbody>
+      <tr><td>401</td><td>令牌错误或缺失</td></tr>
+      <tr><td>400</td><td>参数不对，返回 message 说明哪个字段</td></tr>
+      <tr><td>402</td><td>NovelAI 点数不足（超出免费额度区间），任务会中止</td></tr>
+      <tr><td>429</td><td>被限流，服务端会自动退避重试</td></tr>
+      <tr><td>502</td><td>上游不可达：连不上 NovelAI，或连不上编排模型</td></tr>
+    </tbody>
+  </table>
+
+  <h2>9. 配方库（最省事的路径）</h2>
+  <p>
+    库里有 <b>26 组实测配方</b>，来自你提供的《画师集合.xlsx》。每一条都是**成品串**——权重调好了、
+    顺序排好了、配套负面也带了。它不是完整提示词，是"风格部分"，主体要自己接在后面。
+  </p>
+  <p>
+    对 8B~9B 的模型来说，<b>选配方比自己搭画师串稳得多</b>：只需要挑一个 id，再写一句主体。
+  </p>
+
+  <table>
+    <thead><tr><th style="width:130px">分类</th><th>配方</th></tr></thead>
+    <tbody>
+      <tr><td>3D写实</td><td>基础 / 轻量 / 雕塑感 / ruanjia 主 / 摄影级 ×3</td></tr>
+      <tr><td>二次元立绘</td><td>完整 / 极简 / 低饱和粉彩 / rella 混搭 / takase 主</td></tr>
+      <tr><td>高对比</td><td>电影光 基础 / 完整</td></tr>
+      <tr><td>华丽日系</td><td>toriyama 主 / rella 主 / 13 人混色 / 全明星 15 人</td></tr>
+      <tr><td>赛璐璐</td><td>基础 / 完整 / 油腻肤质</td></tr>
+      <tr><td>水墨</td><td>水墨武侠（ink_wash_painting + 留白墨晕）</td></tr>
+      <tr><td>其他</td><td>Q版 / 浮世绘 / 梵高油画 / 像素</td></tr>
+    </tbody>
+  </table>
+
+  <pre><code># 看清单
+curl "http://127.0.0.1:7788/api/recipes?category=水墨"
+
+# 套用（配方 + 主体，返回可直接出图的完整串）
+curl "http://127.0.0.1:7788/api/recipes/ink-wuxia?subject=1girl,solo,hanfu,holding%20sword"</code><button class="copy">复制</button></pre>
+
+  <p>走工具分发也一样，模型只需回一个 id：</p>
+  <pre><code>{"name": "apply_recipe",
+ "arguments": {"id": "ink-wuxia", "subject": "1girl, solo, hanfu, holding sword"}}</code><button class="copy">复制</button></pre>
+
+  <div class="note">
+    <b>套用配方后就别再叠画师串了。</b>配方里的 <code>1.75::Artist:xxx ::</code> 已经是调好的权重，
+    再叠一层会让权重翻倍、画面糊掉。主体也尽量只写人物/动作/场景，不要再写风格词。
+  </div>
+
+  <p>一句话全自动也可以，配方定风格、主体由服务端从中文翻：</p>
+  <pre><code>{"idea": "雨夜古寺女剑客", "recipeId": "ink-wuxia", "count": 1}</code><button class="copy">复制</button></pre>
+
+  <h2>10. 让模型自己查（工具层）</h2>
+  <p>
+    这一层是为了照顾 8B~9B 的小模型。**不要**让它自由写提示词——它记不住 50 个画师，也写不对权重语法。
+    正确的用法是把它变成"做题人"：服务端出好选项，它只负责选。
+  </p>
+
+  <h3>工具清单</h3>
+  <table>
+    <thead><tr><th style="width:180px">工具名</th><th style="width:70px">方法</th><th>作用</th></tr></thead>
+    <tbody>
+      <tr><td class="m">search_artist</td><td class="get">GET</td><td>按中文关键词搜库，返回带风格描述的候选</td></tr>
+      <tr><td class="m">recommend_artists</td><td class="get">GET</td><td>给一句场景描述，直接返回 8 个互补候选（风格已打散）</td></tr>
+      <tr><td class="m">lookup_artist</td><td class="get">GET</td><td>校验画师名，找不到时返回近似建议——专治模型瞎编</td></tr>
+      <tr><td class="m">booru_artist</td><td class="get">GET</td><td>联网到 Danbooru 搜真实画师标签，内置库没有的用它</td></tr>
+      <tr><td class="m">build_prompt</td><td class="post">POST</td><td>按方法论拼完整正负提示词，模型不用管语法</td></tr>
+      <tr><td class="m">audit_artists</td><td class="post">POST</td><td>检查画师组合有没有风格冲突</td></tr>
+      <tr><td class="m">generate</td><td class="post">POST</td><td>出图，返回 jobId</td></tr>
+      <tr><td class="m">get_job</td><td class="post">POST</td><td>查任务状态与图片</td></tr>
+    </tbody>
+  </table>
+
+  <p>三种接法，从省事到可控：</p>
+
+  <h3>接法一：GET 直连（最快验证）</h3>
+  <pre><code>curl "http://127.0.0.1:7788/api/tools/recommend_artists?scene=雨夜古寺女剑客"</code><button class="copy">复制</button></pre>
+  <pre><code>{
+  "ok": true,
+  "mood": "夜雨",
+  "composition": "半身",
+  "hint": "从 items 里挑 2-3 个风格不同的，然后调 build_prompt",
+  "items": [
+    {"tag":"huke","cn":"huke","style":"暗调氛围","desc":"冷色调，机械与少女反差，锐利","reason":"夜、血"},
+    {"tag":"wlop","cn":"WLOP","style":"厚涂写实","desc":"影视级打光…","reason":"雨"},
+    ...
+  ]
+}</code><button class="copy">复制</button></pre>
+
+  <h3>接法二：tool-call 统一分发（agent 循环用）</h3>
+  <p>把 <span class="m">GET /api/tools</span> 拿到的定义塞给模型当 tools，模型吐 function call，你原样转发：</p>
+  <pre><code>POST /api/v1/tool-call
+Authorization: Bearer &lt;token&gt;
+
+{"name": "build_prompt",
+ "arguments": {
+   "artists": ["huke", "yoshitaka amano"],
+   "subject": "1girl, solo, hanfu, holding sword, temple, rain, night",
+   "style": "暗调氛围",
+   "mood": "夜雨",
+   "composition": "半身"
+ }}</code><button class="copy">复制</button></pre>
+  <p>返回拼好的正负提示词 + 冲突警告，直接喂给 <span class="m">generate</span> 即可。</p>
+
+  <h3>接法三：一步到位</h3>
+  <p>不想管工具调用就还是 <span class="m">POST /api/v1/auto</span>，服务端内部走完"推荐候选 → 模型挑选 → 拼装 → 排队"。</p>
+
+  <div class="note">
+    <b>给 9B 的 system prompt 怎么写。</b>直接从 <span class="m">GET /api/v1/llm-guide</span> 取
+    <span class="m">systemPromptForPlanning</span>，它已经把候选画师列进 prompt、只用枚举约束、带一个示例。
+    实测的关键是：<b>只让它输出一个 JSON、只做选择</b>，别让它解释、别让它写长 prompt。
+    它选的画师会被强制对齐到候选名单，编造的名字会被丢掉并回退到规则兜底，所以不会翻车。
+  </div>
+
+  <p>方法论本身也可以直接给模型读：<a href="/about">/method</a> 是给人看的版本，<span class="m">GET /api/tools/methodology</span> 返回 markdown 原文和全部词汇表。</p>
+
+</div>
+
+<script>
+const EMBEDDED = new URLSearchParams(location.search).has('embed');
+if (EMBEDDED) {
+  document.body.classList.add('embedded');
+  document.querySelector('.page-head')?.setAttribute('hidden', '');
+}
+document.querySelectorAll('.copy').forEach((btn) => {
+  btn.addEventListener('click', async () => {
+    const text = btn.parentElement.querySelector('code').innerText;
+    try {
+      await navigator.clipboard.writeText(text);
+      btn.textContent = '已复制';
+      setTimeout(() => (btn.textContent = '复制'), 1400);
+    } catch {
+      btn.textContent = '复制失败';
+    }
+  });
+});
+</script>
+</body>
+</html>

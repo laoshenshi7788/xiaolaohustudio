@@ -1,0 +1,127 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1.0" />
+<title>匹配引擎 · 小老虎studio</title>
+<link rel="icon" href="/logo-64.png" />
+<link rel="stylesheet" href="/style.css" />
+<style>
+  body.page { overflow: auto; display: block; background: var(--bg); }
+  .wrap { max-width: 780px; margin: 0 auto; padding: 0 20px 80px; }
+  .page-head { position: sticky; top: 0; z-index: 20; backdrop-filter: blur(14px);
+    background: rgba(9,9,12,.88); border-bottom: 1px solid var(--line); }
+  .page-head-inner { max-width: 780px; margin: 0 auto; padding: 0 20px; height: 54px;
+    display: flex; align-items: center; gap: 10px; }
+  .page-head b { font-family: "Songti SC", Georgia, serif; font-size: 15px; }
+  .nav { display: flex; gap: 4px; margin-left: auto; }
+  .nav a { font-size: 12.5px; color: var(--muted); text-decoration: none; padding: 6px 10px; border-radius: 8px; }
+  .nav a:hover { color: var(--text); background: #1a1a21; }
+  .nav a.on { color: var(--gold); background: var(--gold-soft); }
+
+  .hero { padding: 26px 0 6px; }
+  .hero h1 { font-family: "Songti SC", Georgia, serif; font-size: 23px; font-weight: 600; }
+  .hero p { color: var(--muted); font-size: 12.5px; margin-top: 8px; line-height: 1.95; }
+
+  .card { border: 1px solid var(--line); border-radius: 12px; background: #0d0d11;
+    padding: 15px 16px; margin-top: 12px; }
+  .card h4 { font-size: 12.5px; color: var(--gold); letter-spacing: .4px; margin-bottom: 10px; }
+  .card p { font-size: 12.5px; color: var(--muted); line-height: 1.95; }
+  .card p + p { margin-top: 7px; }
+  .card b { color: var(--text); }
+  .card code { font-family: ui-monospace, Consolas, monospace; font-size: 11.5px;
+    color: var(--gold); background: rgba(216,169,95,.08); padding: 1px 5px; border-radius: 4px; }
+
+  .flow { display: flex; flex-direction: column; gap: 0; margin-top: 4px; }
+  .step { display: flex; gap: 11px; padding: 9px 0; border-bottom: 1px dashed rgba(255,255,255,.06); }
+  .step:last-child { border-bottom: 0; }
+  .step-n { width: 20px; height: 20px; border-radius: 50%; background: rgba(216,169,95,.14);
+    color: var(--gold); display: grid; place-items: center; font-size: 10.5px; flex: 0 0 auto; margin-top: 1px; }
+  .step-b { font-size: 12.5px; color: var(--muted); line-height: 1.8; }
+  .step-b b { color: var(--text); display: block; margin-bottom: 1px; font-size: 12.5px; }
+
+  .modes { display: grid; grid-template-columns: repeat(auto-fill, minmax(210px, 1fr)); gap: 8px; margin-top: 4px; }
+  .mode { border: 1px solid var(--line); border-radius: 9px; padding: 9px 11px; background: #121218; }
+  .mode b { display: block; font-size: 12.5px; color: var(--gold); margin-bottom: 3px; }
+  .mode span { font-size: 11.5px; color: var(--muted); line-height: 1.7; }
+</style>
+</head>
+<body class="page">
+
+<div class="page-head">
+  <div class="page-head-inner">
+    <img src="/logo-64.png" alt="" style="width:24px;height:24px;border-radius:6px;object-fit:cover" />
+    <b>小老虎studio</b>
+    <div class="nav">
+      <a href="/">出图</a>
+      <a href="/about" class="on">关于</a>
+      <a href="/about">关于</a>
+    </div>
+  </div>
+</div>
+
+<div class="wrap">
+  <div class="hero">
+    <h1>提示词匹配引擎</h1>
+    <p>
+      把一句中文描述，变成 NovelAI 真正认得的高质量提示词。核心原则只有一条：<b style="color:var(--gold)">tag 必须来自真实词库，模型只负责挑选，不负责创作。</b>
+    </p>
+  </div>
+
+  <div class="card">
+    <h4>为什么要这样设计</h4>
+    <p>
+      让模型自由发挥写 tag，最常见的失败是它编造不存在的词——比如 <code>cinematic_mood_lighting</code>，
+      看着很合理，但 danbooru 里根本没有，NovelAI 只会当噪声忽略。写十个废三个，画质就下来了。
+    </p>
+    <p>
+      所以这里反过来：先从 4.9 万条词库里把相关候选捞出来，模型只做选择题。
+      它想补充候选以外的词也可以，但必须通过词库校验，拼错就丢掉。
+    </p>
+  </div>
+
+  <div class="card">
+    <h4>五步流水线</h4>
+    <div class="flow">
+      <div class="step"><span class="step-n">1</span><div class="step-b"><b>选画风配方</b>从 46 组现成画师串里挑一组最接近的，不现场编画师。</div></div>
+      <div class="step"><span class="step-n">2</span><div class="step-b"><b>检索并挑选 tag</b>中文概念匹配词库，模型从候选里选；候选缺失时可补充，但必须过校验。</div></div>
+      <div class="step"><span class="step-n">3</span><div class="step-b"><b>定镜头光线构图</b>从固定枚举里各选一个，不许自创，保证语法有效。</div></div>
+      <div class="step"><span class="step-n">4</span><div class="step-b"><b>配负面词</b>从负面词池里挑，保证拼写规范。</div></div>
+      <div class="step"><span class="step-n">5</span><div class="step-b"><b>拼接</b>纯代码完成，不消耗模型调用。拼完可以直接出图。</div></div>
+    </div>
+  </div>
+
+  <div class="card">
+    <h4>三种模式</h4>
+    <div class="modes">
+      <div class="mode"><b>遵循</b><span>贴着你写的来，5-8 个 tag，不额外加氛围和情绪词。</span></div>
+      <div class="mode"><b>发散</b><span>在描述基础上补环境、光线质感、情绪，10-18 个，画面更完整。</span></div>
+      <div class="mode"><b>简洁</b><span>只留最核心的主体，4-6 个，越少越好。</span></div>
+    </div>
+  </div>
+
+  <div class="card">
+    <h4>检索是怎么做的</h4>
+    <p>每条词库记录是 <code>{英文 tag, 中文名, 热度}</code>。匹配分三档：</p>
+    <p>
+      <b>整词命中</b>——中文名完整出现在描述里，最可信，比如「长发」对 <code>long_hair</code>。<br />
+      <b>单字概念</b>——「雨」「夜」「剑」这类单字，要求对应 tag 热度足够高，避免冷门噪声。<br />
+      <b>部分重合</b>——「古寺」对「寺庙」，按字数重合比例打分，同时限量，防止长描述把候选冲垮。
+    </p>
+    <p>
+      另外排除了两类干扰：角色名标签（<code>kirisame_marisa(雾雨魔理沙)</code> 这种不是画风 tag），
+      以及「的 / 了 / 在」这类虚词参与匹配造成的误命中。
+    </p>
+  </div>
+
+  <div class="card">
+    <h4>已知局限</h4>
+    <p>
+      字面匹配理解不了语义矛盾。比如写「长发」，候选里仍可能出现 <code>short_hair</code>（因为共享一个「发」字），
+      要靠模型在挑选时排除。模型能力弱的时候这一步会漏，需要手动删掉不合适的 tag。
+    </p>
+    <p>所以工作流里每一步的结果都摆出来给你看，不是黑盒。不满意可以直接改。</p>
+  </div>
+</div>
+</body>
+</html>

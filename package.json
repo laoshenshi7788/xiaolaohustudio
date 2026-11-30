@@ -1,0 +1,20 @@
+{
+  "name": "nai-studio",
+  "version": "1.0.0",
+  "private": true,
+  "description": "小老虎studio · NovelAI 本地出图工作站：画师串预设 + 节流队列 + 作品墙",
+  "main": "server.js",
+  "scripts": {
+    "start": "node server.js",
+    "build:exe": "node build-exe.js"
+  },
+  "dependencies": {
+    "adm-zip": "^0.5.16",
+    "express": "^4.19.2",
+    "undici": "^6.29.1"
+  },
+  "devDependencies": {
+    "esbuild": "^0.28.2",
+    "postject": "^1.0.0-alpha.6"
+  }
+}
