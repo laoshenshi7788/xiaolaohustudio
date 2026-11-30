@@ -890,7 +890,12 @@
     } else {
       attempts.push({ source: 'ollama', status: b.status, detail: b.error || b.text || `HTTP ${b.status}` });
     }
-    throw Object.assign(new Error('没拉到模型列表'), { attempts, baseUrl: base });
+    const firstDetail = (attempts.find((a) => a.detail) || {}).detail || '';
+    const hint = localCorsHint(base);
+    throw Object.assign(
+      new Error(`没拉到模型列表${hint ? '：' + hint : firstDetail ? '：' + firstDetail : ''}`),
+      { attempts, baseUrl: base }
+    );
   }
 
   /* ------------------------------------------------------------------ */
