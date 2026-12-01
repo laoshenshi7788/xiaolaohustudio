@@ -5,7 +5,7 @@
 <meta name="viewport" content="width=device-width, initial-scale=1.0" />
 <title>图库 · 小老虎studio</title>
 <link rel="icon" href="./logo-64.png" />
-<link rel="stylesheet" href="./style.css" />
+<link rel="stylesheet" href="./style.css?v=20261201d" />
 <style>
   body.page { overflow: auto; display: block; background: var(--bg); }
   .wrap { max-width: 1320px; margin: 0 auto; padding: 0 18px 80px; }
@@ -113,7 +113,7 @@
     padding: 9px 15px; border-radius: 10px; box-shadow: var(--shadow); }
   .toast.err { border-color: rgba(224,112,94,.5); color: #f0a294; }
 </style>
-<script src="./js/lib-bundle.js"></script>
+<script src="./js/lib-bundle.js?v=20261201d"></script>
 </head>
 <body class="page">
 <style id="siteNavStyle">
@@ -250,9 +250,9 @@
 <div class="toast" id="toast" hidden></div>
 
 <!-- 网页版垫片：必须先 shim-base，再 shim-gallery，最后才是页面脚本 -->
-<script src="./js/shim-base.js"></script>
-<script src="./js/zip.js"></script>
-<script src="./js/shim-gallery.js"></script>
+<script src="./js/shim-base.js?v=20261201d"></script>
+<script src="./js/zip.js?v=20261201d"></script>
+<script src="./js/shim-gallery.js?v=20261201d"></script>
 
 <script>
 const EMBEDDED = new URLSearchParams(location.search).has('embed');

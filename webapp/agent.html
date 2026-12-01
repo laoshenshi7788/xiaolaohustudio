@@ -5,7 +5,7 @@
 <meta name="viewport" content="width=device-width, initial-scale=1.0" />
 <title>助手 · 小老虎studio</title>
 <link rel="icon" href="./logo-64.png" />
-<link rel="stylesheet" href="./style.css" />
+<link rel="stylesheet" href="./style.css?v=20261201d" />
 <style>
   html, body { height: 100%; margin: 0; }
   body {
@@ -148,11 +148,11 @@
     font-weight: 700; cursor: pointer;
   }
 </style>
-<script src="./js/shim-base.js"></script>
-<script src="./js/shim-core.js"></script>
-<script src="./js/lib-bundle.js"></script>
-<script src="./js/workflow-core.js"></script>
-<script src="./js/shim-workflow.js"></script>
+<script src="./js/shim-base.js?v=20261201d"></script>
+<script src="./js/shim-core.js?v=20261201d"></script>
+<script src="./js/lib-bundle.js?v=20261201d"></script>
+<script src="./js/workflow-core.js?v=20261201d"></script>
+<script src="./js/shim-workflow.js?v=20261201d"></script>
 </head>
 <body>
 <style id="siteNavStyle">
@@ -223,11 +223,11 @@
   <button class="mbtn on" data-mode="strict" type="button">遵循</button>
   <button class="mbtn" data-mode="expand" type="button">发散</button>
   <button class="mbtn" data-mode="simple" type="button">简洁</button>
-<span class="autogen" style="display:inline-flex;align-items:center;gap:6px;font-size:12px;color:var(--muted)">
-    <label style="display:inline-flex;align-items:center;gap:4px;cursor:pointer">
-      <input id="autoGen" type="checkbox" checked /> 生成后自动出图
+<span class="autogen" style="display:inline-flex;align-items:center;gap:6px;white-space:nowrap;font-size:12px;color:var(--muted)">
+    <label style="display:inline-flex;align-items:center;gap:4px;cursor:pointer;white-space:nowrap">
+      <input id="autoGen" type="checkbox" checked /> 自动出图
     </label>
-    <select id="autoCount" title="每次提交几张" style="background:#14141a;color:var(--text);border:1px solid var(--line);border-radius:6px;padding:2px 5px;font-size:11.5px">
+    <select id="autoCount" title="每次提交几张" style="background:#14141a;color:var(--text);border:1px solid var(--line);border-radius:6px;padding:2px 4px;font-size:11.5px">
       <option value="1">1 张</option>
       <option value="2">2 张</option>
       <option value="3">3 张</option>
@@ -286,6 +286,19 @@
   'use strict';
   var $ = function (s) { return document.querySelector(s); };
   var list = $('#list');
+  var AGENT_STATE_KEY = 'xls_agent_state';
+
+  /** 记住模式 / 输入草稿 / 上次结果，切页面回来不用重来 */
+  function readAgentState() {
+    try { return JSON.parse(localStorage.getItem(AGENT_STATE_KEY) || 'null') || {}; } catch (e) { return {}; }
+  }
+  function writeAgentState(patch) {
+    try {
+      var st = readAgentState();
+      Object.keys(patch).forEach(function (k) { st[k] = patch[k]; });
+      localStorage.setItem(AGENT_STATE_KEY, JSON.stringify(st));
+    } catch (e) { /* 隐私模式写不进去就算了 */ }
+  }
   var ta = $('#ta');
   var busy = false;
   var mode = 'strict';
@@ -295,6 +308,7 @@
     b.addEventListener('click', function () {
       mode = b.dataset.mode;
       document.querySelectorAll('.mbtn').forEach(function (x) { x.classList.toggle('on', x === b); });
+    writeAgentState({ mode: mode });
     });
   });
 
@@ -378,7 +392,7 @@
     return d;
   }
 
-  function renderResult(prompt, negative, recipeName) {
+  function renderResult(prompt, negative, recipeName, restoring) {
     var w = document.createElement('div');
     w.className = 'msg bot';
     w.innerHTML =
@@ -434,7 +448,7 @@
     };
 
     // 自动模式：生成完直接提交，不再等用户点
-    if (autoGenOn()) {
+    if (autoGenOn() && !restoring) {
       var ab = w.querySelector('#btnGen');
       submitJob(prompt, negative, autoCount(), ab).then(function () {
         addStep('已自动提交出图', '', '<span style="color:var(--dim)">' + autoCount() + ' 张，完成后到图库看</span>');
@@ -501,7 +515,8 @@
         model: MODEL
       });
       typing.remove();
-      renderResult(r5.prompt, r5.negative, r1.name);
+      writeAgentState({ last: { prompt: r5.prompt, negative: r5.negative, recipe: r1.name, at: Date.now() } });
+  renderResult(r5.prompt, r5.negative, r1.name);
     } catch (e) {
       typing.remove();
       addStep('出错了', '', '<span style="color:#e6a196">' + esc(e.message) + '</span>');
@@ -538,6 +553,23 @@
     if (e.key === 'Enter' && !e.shiftKey) { e.preventDefault(); send(); }
   });
   $('#btnSend').addEventListener('click', send);
+  restoreAgentState();
+  function restoreAgentState() {
+    var st = readAgentState();
+    // 模式
+    if (st.mode) {
+      var mb = document.querySelector('.mbtn[data-mode="' + st.mode + '"]');
+      if (mb) { mode = st.mode; document.querySelectorAll('.mbtn').forEach(function (x) { x.classList.toggle('on', x === mb); }); }
+    }
+    // 输入草稿
+    if (st.draft) $('#ta').value = st.draft;
+    // 上次结果：直接重画一张结果卡片，按钮照常可用
+    if (st.last && st.last.prompt) {
+      addStep('上次结果', '', '<span style="color:var(--dim)">' + new Date(st.last.at || Date.now()).toLocaleString() + ' · ' + (st.last.recipe || '') + '</span>');
+      renderResult(st.last.prompt, st.last.negative || '', st.last.recipe || '', true);
+    }
+  }
+
   $('#btnClear').addEventListener('click', function () {
     list.innerHTML = '';
     renderEmpty();
