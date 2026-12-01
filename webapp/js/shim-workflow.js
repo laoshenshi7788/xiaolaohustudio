@@ -365,15 +365,23 @@
           const vocabOk = new Set(vocab.map((v) => v.n));
           const allowed = new Set(cands.map((v) => v.n));
           const adultSet = new Set(vocab.filter((v) => v.adult).map((v) => v.n));
+          const aliasMap = TAGMETA.aliases || {};
+          const strict = strictCandidates();
           const droppedTags = [];
-          let tags = tagged.filter((t) => {
-            const keep = allowed.has(t) || vocabOk.has(t);
-            if (!keep || (adultSet.has(t) && !adult)) {
-              if (droppedTags.length < 10) droppedTags.push(t);
-              return false;
-            }
-            return true;
-          });
+          const outOfCands = [];
+          // 与桌面版一致：先别名归一，再按严格/宽松两种口径过滤
+          let tags = tagged
+            .map((t) => aliasMap[t] || t)
+            .filter((t) => {
+              if (adultSet.has(t) && !adult) return false;
+              if (strict) {
+                if (!allowed.has(t)) { if (outOfCands.length < 10) outOfCands.push(t); return false; }
+                return true;
+              }
+              const keep = allowed.has(t) || vocabOk.has(t);
+              if (!keep && droppedTags.length < 10) droppedTags.push(t);
+              return keep;
+            });
           tags = dropConflicts(tags);
           tags = fillByDimension(tags, cands, m);
           tags = dropConflicts(tags).slice(0, m.max);
@@ -381,8 +389,9 @@
             return {
               data: {
                 tags, candidates: brief, source: 'tagger', mode,
-                tagged: tagged.length, filled: tags.length,
-                dropped: droppedTags.length, droppedTags
+                tagged: tagged.length, filled: tags.length, strict,
+                dropped: droppedTags.length, droppedTags,
+                outOfCandidates: outOfCands.length, outOfCandidatesSample: outOfCands.slice(0, 8)
               },
               via: 'model'
             };
