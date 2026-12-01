@@ -1231,6 +1231,8 @@ function collectLlm() {
     preset: $('#llmPreset').value,
     baseUrl: $('#llmBaseUrl').value.trim(),
     taggerModel: $('#llmTaggerModel') ? $('#llmTaggerModel').value.trim() : ((S.config.llm && S.config.llm.taggerModel) || ''),
+    strictCandidates: $('#llmStrict') ? $('#llmStrict').checked : true,
+    fastDetails: $('#llmFast') ? $('#llmFast').checked : true,
     model: $('#llmModel').value.trim(),
     apiKey: $('#llmApiKey').value.trim(),
     extraBody: $('#llmExtraBody').value.trim()
@@ -1434,6 +1436,32 @@ function bindEvents() {
   $('#btnSaveSettings').addEventListener('click', () => saveSettings());
   $('#btnTestLlm').addEventListener('click', testLlm);
   $('#btnFetchModels').addEventListener('click', fetchLlmModels);
+
+  // 一键接本机 1235：填地址 → 拉模型列表 → 按名字分出通用模型与打标模型
+  async function autoLocalLlm() {
+    $('#llmBaseUrl').value = 'http://localhost:1235/v1';
+    $('#llmEnabled').checked = true;
+    await saveSettings(true);
+    await fetchLlmModels();
+    const ids = [...document.querySelectorAll('#llmModelList option')].map((o) => o.value).filter(Boolean);
+    const isTagger = (id) => /booru|tagger|tag[-_ ]?model/i.test(id);
+    const isEmbed = (id) => /embed|rerank/i.test(id);
+    const tagger = ids.find(isTagger) || '';
+    const chat = ids.find((id) => !isTagger(id) && !isEmbed(id)) || '';
+    if (chat) $('#llmModel').value = chat;
+    if (tagger) $('#llmTaggerModel').value = tagger;
+    $('#llmStrict').checked = true;
+    $('#llmFast').checked = true;
+    await saveSettings(true);
+    const hint = $('#autoLocalHint');
+    if (hint) {
+      hint.textContent = tagger
+        ? '已配好：通用 ' + (chat || '—') + ' / 打标 ' + tagger + '。可以去工作流页直接跑。'
+        : '已配好接口与通用模型 ' + (chat || '—') + '，但列表里没找到打标模型（名字含 booru/tagger），可手动填。';
+    }
+    if (typeof toast === 'function') toast('已接上本机 1235');
+  }
+  if ($('#btnAutoLocal')) $('#btnAutoLocal').addEventListener('click', autoLocalLlm);
   $('#backendSelect').addEventListener('change', renderBackendFields);
   $('#btnBackendTest').addEventListener('click', testBackend);
   $('#btnBackendsPage').addEventListener('click', () => location.assign('/backends'));
