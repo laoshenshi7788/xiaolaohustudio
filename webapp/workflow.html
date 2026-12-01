@@ -41,6 +41,23 @@
   .modes button.on { background: rgba(216,169,95,.14); border-color: rgba(216,169,95,.5); color: var(--gold); }
   .modes span { font-size: 11px; color: var(--dim); margin-left: 4px; }
 
+  .token-box {
+    border: 1px solid var(--line); border-radius: 10px; background: #0e0e13;
+    padding: 10px 12px; margin: -4px 0 14px;
+  }
+  .token-box .tk-h { display: flex; align-items: center; gap: 8px; font-size: 12px; color: var(--muted); margin-bottom: 8px; }
+  .token-box .tk-h b { color: var(--gold); font-weight: 600; }
+  .token-box .tk-h span { margin-left: auto; font-size: 11px; color: var(--dim); }
+  .token-sliders { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; }
+  .token-sliders label { display: flex; align-items: center; gap: 6px; font-size: 11.5px; color: var(--dim); }
+  .token-sliders input[type=range] { width: 130px; accent-color: var(--gold); }
+  .token-sliders input[type=number] {
+    width: 58px; background: #14141a; color: var(--text); border: 1px solid var(--line);
+    border-radius: 6px; padding: 3px 6px; font-size: 11.5px; text-align: center;
+  }
+  .token-box .tk-note { font-size: 10.5px; color: var(--dim); margin-top: 7px; line-height: 1.6; }
+  .token-box .tk-note b { color: var(--gold-dim); font-weight: 500; }
+
   .step {
     border: 1px solid var(--line); border-radius: 10px; background: #0e0e13;
     margin-bottom: 8px; overflow: hidden; transition: border-color .18s;
@@ -71,6 +88,7 @@
   .kv { color: var(--muted); font-size: 11.5px; }
   .kv i { color: var(--dim); font-style: normal; }
 
+  .tk-stat { font-size: 11px; font-weight: 400; color: var(--gold); margin-left: 8px; }
   .out {
     margin-top: 14px; border: 1px solid rgba(216,169,95,.3); border-radius: 10px;
     background: rgba(216,169,95,.04); padding: 11px 13px;
@@ -184,6 +202,15 @@
     <span id="modeHint">贴着你的描述来，不额外加戏</span>
   </div>
 
+  <div class="token-box">
+    <div class="tk-h"><b>提示词长度</b><span>目标区间内自动补齐 tag</span></div>
+    <div class="token-sliders">
+      <label>最小 <input id="tokenMinRange" type="range" min="32" max="512" step="16" value="150" /><input id="tokenMin" type="number" min="32" max="512" value="150" /></label>
+      <label>最大 <input id="tokenMaxRange" type="range" min="32" max="512" step="16" value="350" /><input id="tokenMax" type="number" min="32" max="512" value="350" /></label>
+    </div>
+    <div class="tk-note">NovelAI V4.5 上限约 <b>512</b> T5 token（V5 更高）。工作流会在区间内补齐/裁剪 tag；浏览器为近似估算，实际以 NovelAI 分词为准。</div>
+  </div>
+
   <div id="steps"></div>
   <div id="out"></div>
 </div>
@@ -216,6 +243,20 @@
       $('#modeHint').textContent = MODE_HINTS[mode] || '';
     });
   });
+
+  // token 区间：滑块与数字框双向同步，保证 min <= max
+  function clamp(v) { return Math.max(32, Math.min(512, Number(v) || 150)); }
+  function syncToken(which, src) {
+    var min = clamp($('#tokenMin').value), max = clamp($('#tokenMax').value);
+    if (min > max) { if (which === 'min') max = min; else min = max; }
+    $('#tokenMin').value = min; $('#tokenMax').value = max;
+    $('#tokenMinRange').value = min; $('#tokenMaxRange').value = max;
+  }
+  $('#tokenMinRange').addEventListener('input', function () { $('#tokenMin').value = this.value; syncToken('min'); });
+  $('#tokenMaxRange').addEventListener('input', function () { $('#tokenMax').value = this.value; syncToken('max'); });
+  $('#tokenMin').addEventListener('change', function () { this.value = clamp(this.value); syncToken('min'); });
+  $('#tokenMax').addEventListener('change', function () { this.value = clamp(this.value); syncToken('max'); });
+  function tokenRange() { return { min: clamp($('#tokenMin').value), max: clamp($('#tokenMax').value) }; }
 
   function toast(m) {
     var t = $('#toast');
@@ -302,10 +343,15 @@
       mark('negatives', r4.via === 'model' ? 'done' : 'fb', r4.via);
       body('negatives', state.negative.map(function (t) { return '<span class="chip">' + esc(t) + '</span>'; }).join(''));
 
-      // 5 拼接
+      // 5 拼接（带 token 区间）
       mark('assemble', 'run');
+      var tr = tokenRange();
       var r5 = await callStep({
         step: 'assemble',
+        idea: idea,
+        mode: mode,
+        tokenMin: tr.min,
+        tokenMax: tr.max,
         recipeId: state.recipe.id,
         tags: state.tags,
         camera: state.camera,
@@ -316,7 +362,10 @@
       state.prompt = r5.prompt || '';
       state.neg = r5.negative || '';
       mark('assemble', 'done', '');
-      body('assemble', '<span class="kv"><i>共</i> ' + countTags(state.prompt) + ' 个词' +
+      var used = r5.tokens != null ? r5.tokens : estTokens(state.prompt);
+      var inRange = used >= tr.min && used <= tr.max;
+      body('assemble', '<span class="kv"><i>共</i> ' + (r5.tagCount != null ? r5.tagCount : countTags(state.prompt)) + ' 个 tag · <i>约</i> ' + used +
+        ' token <i>（目标 ' + tr.min + '-' + tr.max + '）</i>' + (inRange ? ' ✓' : '') +
         (state.recipe.id ? ' · <i>基于</i> ' + esc(state.recipe.name) : '') + '</span>');
 
       renderOut();
@@ -328,11 +377,24 @@
   }
 
   function countTags(s) { return (s || '').split(',').map(function (x) { return x.trim(); }).filter(Boolean).length; }
+  // 前端兜底估算（与 shim-workflow 的 estimateTokens 同口径），仅当后端没返回 tokens 时用
+  function estTokens(s) {
+    s = (s || '').trim(); if (!s) return 0;
+    var t = 0;
+    t += (s.match(/-?\d+(?:\.\d+)?(?=\s*::)/g) || []).reduce(function (n, w) { return n + (w.indexOf('.') >= 0 ? 2 : 1); }, 0);
+    t += (s.match(/::/g) || []).length;
+    var body = s.replace(/-?\d+(?:\.\d+)?\s*::/g, ' ').replace(/::/g, ' ');
+    body.split(',').forEach(function (raw) {
+      var x = raw.trim(); if (!x) return;
+      x.split(/[\s_]+/).filter(Boolean).forEach(function (w) { t += (/^[a-zA-Z][a-zA-Z0-9]*$/.test(w) && w.length > 9) ? 2 : 1; });
+    });
+    return Math.round(t);
+  }
 
   function renderOut() {
     $('#out').innerHTML =
       '<div class="out">' +
-        '<h4>最终提示词</h4>' +
+        '<h4>最终提示词 <span class="tk-stat">' + countTags(state.prompt) + ' tag · 约 ' + estTokens(state.prompt) + ' token</span></h4>' +
         '<pre id="outPrompt">' + esc(state.prompt) + '</pre>' +
         '<h4>负面</h4>' +
         '<pre class="neg" id="outNeg">' + esc(state.neg) + '</pre>' +

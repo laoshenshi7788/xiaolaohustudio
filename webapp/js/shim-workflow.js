@@ -257,12 +257,12 @@
     for (const d of DIMENSIONS) DIM_INDEX[d.key] = [];
     for (const v of VOCAB) {
       if (isCharacterTag(v)) continue;
-      if (isNsfw(v.n)) continue;
       const cn = v.t || '';
       if (!cn) continue;
       for (const d of DIMENSIONS) {
         const bucket = DIM_INDEX[d.key];
-        if (bucket.length >= 22) continue; // 每维度最多 22 个候选，够模型挑
+        if (bucket.length >= 90) continue; // 每维度最多 90 个：模型只展示前 12，其余给 token 补齐用
+        if (!isSafeFillTag(v.n, d.key)) continue;
         if (d.kw.some((k) => cn.includes(k))) bucket.push(v);
       }
     }
@@ -436,9 +436,30 @@
     return groups;
   }
 
+  /**
+   * 补齐专用安全阀：即使「放宽同族」轮次，也绝不能补进角色名、
+   * 异常人数（6+girls/1other）、成人/擦边、furry 这类会毁画面的词。
+   * 维度关键词（如「女孩」）会误捞这些，必须单独挡掉。
+   */
+  const SUBJECT_WHITELIST = ['1girl', 'solo', '2girls', '1boy', 'multiple_girls', '3girls', 'female_focus', 'male_focus'];
+  function isSafeFillTag(name, dimKey) {
+    const n = String(name || '').toLowerCase();
+    // 人数维度只认白名单——中文名「女孩/女性」会误捞一大堆角色与成人标签
+    if (dimKey === 'subject') return SUBJECT_WHITELIST.includes(n);
+    if (isNsfw(n)) return false;
+    if (/[()（）]/.test(n)) return false;                       // 带括号的角色名
+    if (/\d\+\s*(girls?|boys?)|^\d+(girls?|boys?|others?)$|1other|other_girl/.test(n)) return false;
+    if (/(demon|magical|fox|monster|animal|cat_|dog_|shark_|inkling|arthropod|wolf_|bunny|girl|boy|man|woman|female|male|furry|kemono|bishounen|minigirl|on_top|sandwich|femdom|underwear|panties|bra|nude|topless|mature|milf|pervert|orgasm|ejaculation|penetrat|futa|swimwear|swimsuit)/.test(n)) return false;
+    if (/(cum|sex|rape|bondage|gore|blood|one-eyed|gotoh|akiyama|nakano|hirasawa|takamachi|tainaka|kinomoto|kyubey|testarossa|nishizumi)/.test(n)) return false;
+    // 身体异常 / 视力辅助类：补齐时不该凭空多出第三只眼、眼罩、义眼
+    if (/(third_eye|eyepatch|one_eye|missing_eye|extra_eye|prosthetic|mechanical|cybernetic|scar|wound|injury|amputee)/.test(n)) return false;
+    return true;
+  }
+
   /** 同族互斥：兜底时不该给一个画面补 5 种发色 / 2 套服装 / 3 种人数 */
   function sameFamily(a, b) {
     const families = [
+      /^(very_long_hair|long_hair|short_hair|medium_hair|no_hair|bald)$/,
       /^(black|blonde|blue|brown|red|white|pink|grey|gray|purple|green|orange|silver|multicolored)_hair$/,
       /^(blue|red|green|brown|purple|yellow|pink|black|white)_eyes$/,
       /^(1girl|2girls|3girls|4girls|1boy|2boys|3boys|multiple_girls|multiple_boys|solo|male_focus|female_focus)$/,
@@ -466,6 +487,7 @@
         const bucket = groups[key] || [];
         for (const v of bucket) {
           if (out.includes(v.n)) continue;
+          if (!isSafeFillTag(v.n, key)) continue;
           if (out.some((t) => sameFamily(t, v.n))) continue;
           out.push(v.n);
           added = true;
@@ -595,30 +617,167 @@
     }
   }
 
+  /* ---------------- token 估算（近似 NovelAI T5 分词） ---------------- */
+
+  /**
+   * NovelAI V4.5 上限约 512 T5 token。浏览器里跑不了真的 T5 tokenizer，
+   * 用与词库结构匹配的近似：
+   *   - 逗号分隔的每个 tag 按词数计（下划线=1 个词，如 long_hair=2？实际 T5 常拆成 long + hair）
+   *   - 权重语法 "5::masterpiece, best quality ::" 里的数字与 :: 各占少量 token
+   * 这个估算偏保守，宁可略高，避免用户以为没填满其实已超。
+   */
+  function estimateTokens(prompt) {
+    const s = String(prompt || '').trim();
+    if (!s) return 0;
+    let tokens = 0;
+    // 权重数字：1.55:: / -3:: 这类，数字部分约 1-2 token，:: 各 1 token
+    const weightNums = s.match(/-?\d+(?:\.\d+)?(?=\s*::)/g) || [];
+    tokens += weightNums.reduce((n, w) => n + (w.includes('.') ? 2 : 1), 0);
+    tokens += (s.match(/::/g) || []).length;
+    // 去掉权重语法后按逗号切 tag
+    const body = s.replace(/-?\d+(?:\.\d+)?\s*::/g, ' ').replace(/::/g, ' ');
+    for (const raw of body.split(',')) {
+      const t = raw.trim();
+      if (!t) continue;
+      // 英文 tag：下划线/空格分词，每个词按 1 token（长词可能拆 2，粗算 1.15）
+      const words = t.split(/[\s_]+/).filter(Boolean);
+      for (const w of words) {
+        if (/^[a-zA-Z][a-zA-Z0-9]*$/.test(w)) tokens += w.length > 9 ? 2 : 1;
+        else tokens += 1;
+      }
+    }
+    return Math.round(tokens);
+  }
+
+  /**
+   * 按 token 预算裁/补 tag。目标由 token 数驱动，不设死 tag 上限——
+   * 一个 tag 平均约 2 token，要撑到 300 token 需要 100+ tag，这是 NovelAI 长提示词的常态。
+   */
+  function fitTagsToTokens(tags, min, max, cands, m) {
+    let out = [...tags];
+    // 超上限：从后往前裁（保留前面的核心 tag）
+    while (out.length && estimateTokens(out.join(', ')) > max) out.pop();
+    // 低于下限：按维度均衡补，直到 token 达标或候选耗尽
+    if (estimateTokens(out.join(', ')) < min) {
+      const seen = new Set(out);
+      const groups = candidatesByDimension(cands);
+      // 候选不够时，放宽同族限制再补一轮（长提示词允许同维度多 tag）
+      // 放宽轮次只保留「长度互斥」这条硬冲突，其余同族允许（填满长提示词需要多个细分词）
+      const hardConflict = (a, b) => /^(very_long_hair|long_hair|short_hair|medium_hair)$/.test(a) && /^(very_long_hair|long_hair|short_hair|medium_hair)$/.test(b);
+      const rounds = [
+        (t) => !out.some((x) => sameFamily(x, t)),          // 先严格
+        (t) => !out.some((x) => hardConflict(x, t))          // 再放宽：仅挡长度互斥
+      ];
+      for (const allow of rounds) {
+        let guard = 0;
+        while (estimateTokens(out.join(', ')) < min && guard++ < 400) {
+          let added = false;
+          for (const key of [...DIMENSIONS.map((d) => d.key), 'extra']) {
+            for (const v of (groups[key] || [])) {
+              if (estimateTokens(out.join(', ')) >= min) break;
+              if (seen.has(v.n) || !isSafeFillTag(v.n, key)) continue;
+              if (!allow(v.n)) continue;
+              out.push(v.n); seen.add(v.n); added = true;
+            }
+            if (estimateTokens(out.join(', ')) >= min) break;
+          }
+          if (!added) break;
+        }
+        if (estimateTokens(out.join(', ')) >= min) break;
+      }
+    }
+    return out;
+  }
+
   /* ---------------- 步骤 5：拼接（纯本地，不调模型） ---------------- */
 
-  function stepAssemble(b) {
+  async function stepAssemble(b, idea) {
     const mdl = normalizeModel(b.model);
     const recipe = RECIPES.find((r) => r.id === b.recipeId) || null;
-    const tags = asArray(b.tags).map(clean).filter(Boolean).slice(0, 60);
-    const parts = [];
+    let tags = asArray(b.tags).map(clean).filter(Boolean).slice(0, 80);
+
+    // token 区间：钳制到 [32, 512]（NovelAI V4.5 上限 512，V5 更高但这里保守）
+    const tMin = Math.max(32, Math.min(512, Number(b.tokenMin) || 150));
+    const tMax = Math.max(tMin, Math.min(512, Number(b.tokenMax) || 350));
+    const mode = MODES[String(b.mode || '')] || MODES.strict;
+
+    // 先算固定部分（质量词 + 配方串 + 镜头/光线/构图）占的 token
     const recipePrompt = recipe && recipe.prompt
       ? String(recipe.prompt).replace(/\s*\r?\n\s*/g, ', ').replace(/,\s*,/g, ',').trim()
       : '';
     const hasQuality = /very aesthetic|best quality|amazing quality/i.test(recipePrompt);
-    if (!hasQuality) parts.push(qualityOf(mdl));
+    const fixed = [];
+    if (!hasQuality) fixed.push(qualityOf(mdl));
+    if (recipePrompt) fixed.push(recipePrompt);
+    if (b.camera) fixed.push(String(b.camera));
+    if (b.lighting) fixed.push(String(b.lighting));
+    if (b.composition) fixed.push(String(b.composition));
+    const fixedStr = fixed.filter(Boolean).join(', ');
+    const baseTokens = estimateTokens(fixedStr);
+
+    // tag 的预算 = 目标区间 - 固定部分；下限不会低于 0
+    const tagMin = Math.max(0, tMin - baseTokens);
+    const tagMax = Math.max(0, tMax - baseTokens);
+
+    // 若 tag 低于下限， lazy 拉词库候选（目标越高池越大）
+    let cands = [];
+    try {
+      if (estimateTokens(tags.join(', ')) < tagMin) {
+        const need = Math.max(mode.limit, Math.ceil(tagMin / 2) + 40);
+        cands = await retrieveTags(idea, Math.min(600, need));
+      }
+    } catch { /* 词库不可用就不补 */ }
+    if (cands.length) tags = fitTagsToTokens(tags, tagMin, tagMax, cands, mode);
+    // 超上限时也要裁（即使没拉到候选）
+    if (estimateTokens(tags.join(', ')) > tagMax) {
+      let out = [...tags];
+      while (out.length && estimateTokens(out.join(', ')) > tagMax) out.pop();
+      tags = out;
+    }
+
+    // 按 NovelAI 九段式重排 tag：人数性别 → 外观 → 服装 → 动作表情 → 环境 → 细节。
+    // 手册强调「顺序即优先级」，工具维度顺序（主体/发型/眼睛…）不等于画面顺序。
+    const groups = candidatesByDimension(cands.length ? cands : tags.map((n) => ({ n, t: n })));
+    const orderKeys = ['subject', 'hair', 'eyes', 'expression', 'clothing', 'pose', 'background', 'detail'];
+    const ordered = [];
+    const used = new Set();
+    for (const key of orderKeys) {
+      for (const v of (groups[key] || [])) {
+        if (tags.includes(v.n) && !used.has(v.n)) { ordered.push(v.n); used.add(v.n); }
+      }
+    }
+    // 没归类的 tag（模型自创/额外关键词）放最后
+    for (const t of tags) if (!used.has(t)) ordered.push(t);
+
+    const parts = [];
+    // 质量词：手册全套 = best/amazing quality, very aesthetic, highres, absurdres, masterpiece
+    // 配方里已有质量词就不重复补；没有则补一套基础质量词
+    if (!hasQuality) {
+      const q = qualityOf(mdl);
+      parts.push(q);
+      // qualityOf 偏精简，补上手册常用的 highres / absurdres（去重）
+      for (const extra of ['highres', 'absurdres', 'amazing quality']) {
+        if (!new RegExp(`(^|,)\\s*${extra}\\s*(,|$)`, 'i').test(q)) parts.push(extra);
+      }
+    }
     if (recipePrompt) parts.push(recipePrompt);
-    if (tags.length) parts.push(tags.join(', '));
+    if (ordered.length) parts.push(ordered.join(', '));
     if (b.camera) parts.push(String(b.camera));
     if (b.lighting) parts.push(String(b.lighting));
     if (b.composition) parts.push(String(b.composition));
+    const prompt = parts.filter(Boolean).join(', ').replace(/,\s*,/g, ',').replace(/,(?=\S)/g, ', ').trim();
+
     const negParts = [];
     if (recipe && recipe.negative) negParts.push(recipe.negative.trim());
     for (const n of asArray(b.negative)) if (n) negParts.push(clean(n));
     return {
-      prompt: parts.filter(Boolean).join(', ').replace(/,\s*,/g, ',').replace(/,(?=\S)/g, ', ').trim(),
+      prompt,
       negative: [...new Set(negParts.filter(Boolean))].join(', '),
-      recipe: recipe ? { id: recipe.id, name: recipe.name } : null
+      recipe: recipe ? { id: recipe.id, name: recipe.name } : null,
+      tokens: estimateTokens(prompt),
+      tagCount: tags.length,
+      baseTokens,
+      range: { min: tMin, max: tMax }
     };
   }
 
@@ -641,7 +800,7 @@
       else if (step === 'extract_subject') out = await stepExtractSubject(idea, mode);
       else if (step === 'fill_details') out = await stepFillDetails(tags, idea, mode);
       else if (step === 'negatives') out = await stepNegatives(tags, idea, mode, b.model);
-      else if (step === 'assemble') return ok(stepAssemble(b));
+      else if (step === 'assemble') return ok(await stepAssemble(b, idea));
       else return bad(400, `未知步骤：${step}`);
       return ok({ ...out.data, via: out.via });
     } catch (e) {
@@ -651,6 +810,7 @@
 
   register('GET', '/api/workflow/options', () => ok({
     camera: CAMERA, lighting: LIGHTING, composition: COMPOSITION, negatives: NEGATIVE_POOL,
+    token: { min: 32, max: 512, defaultMin: 150, defaultMax: 350, note: 'NovelAI V4.5 上限约 512 T5 token；V5 更高。浏览器为近似估算。' },
     steps: [
       { key: 'pick_recipe', label: '选画风配方' },
       { key: 'extract_subject', label: '抽主体 tag' },

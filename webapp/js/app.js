@@ -466,23 +466,44 @@ function buildFinalPrompt() {
     .join(', ');
 }
 
+/** 近似 NovelAI T5 分词：词数 + 权重语法开销（与 shim-workflow 同口径） */
+function estimatePromptTokens(prompt) {
+  const s = String(prompt || '').trim();
+  if (!s) return 0;
+  let tokens = 0;
+  tokens += (s.match(/-?\d+(?:\.\d+)?(?=\s*::)/g) || []).reduce((n, w) => n + (w.includes('.') ? 2 : 1), 0);
+  tokens += (s.match(/::/g) || []).length;
+  const body = s.replace(/-?\d+(?:\.\d+)?\s*::/g, ' ').replace(/::/g, ' ');
+  for (const raw of body.split(',')) {
+    const t = raw.trim();
+    if (!t) continue;
+    for (const w of t.split(/[\s_]+/).filter(Boolean)) {
+      if (/^[a-zA-Z][a-zA-Z0-9]*$/.test(w)) tokens += w.length > 9 ? 2 : 1;
+      else tokens += 1; // 中文按字
+    }
+  }
+  return Math.round(tokens);
+}
+
 function updateComputed() {
   const final = buildFinalPrompt();
   $('#finalPrompt').textContent = final || '（还没写提示词）';
   $('#finalLen').textContent = `${final.length} 字符`;
 
   const prompt = $('#prompt').value;
-  // 提示词长度：tag 数 + 估算 token（NovelAI 按 token 计费/截断，超了后面的词不生效）
+  // token 估算（近似 NovelAI T5）：下划线/空格分词，权重数字与 :: 各占少量 token
+  // V4.5 上限约 512 token，V5 更高；超了后面的词会被截断。
   const tagList = prompt.split(',').map((s) => s.trim()).filter(Boolean);
-  const estTokens = Math.round(tagList.length * 1.4 + prompt.length / 8);
+  const estTokens = estimatePromptTokens(prompt);
   const pc = $('#promptCount');
-  pc.textContent = `${tagList.length} tag · ${prompt.length} 字符 · 约 ${estTokens} token`;
-  pc.classList.toggle('warn', estTokens > 190 && estTokens <= 240);
-  pc.classList.toggle('over', estTokens > 240);
+  const LIMIT = (S.config && /v5/i.test(String($('#model') && $('#model').value || ''))) ? 700 : 512;
+  pc.textContent = `${tagList.length} tag · ${prompt.length} 字符 · 约 ${estTokens}/${LIMIT} token`;
+  pc.classList.toggle('warn', estTokens > LIMIT * 0.8 && estTokens <= LIMIT);
+  pc.classList.toggle('over', estTokens > LIMIT);
   pc.title =
-    estTokens > 240
-      ? `估算 ${estTokens} token，超出常用上限（NovelAI 约 225 token），后面的词可能被截断`
-      : `按 tag 数与字符数粗算，实际以 NovelAI 分词结果为准`;
+    estTokens > LIMIT
+      ? `估算 ${estTokens} token，已超出上限（约 ${LIMIT}），后面的词可能被截断`
+      : `按 T5 分词近似估算，实际以 NovelAI 结果为准`;
 
   const artists = $('#artists').value.trim();
   $('#artistSummary').textContent = artists ? `${artists.split(',').length} 个画师` : '未设置';
