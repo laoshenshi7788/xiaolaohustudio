@@ -354,6 +354,8 @@
       return { data: { tags: ['best quality', 'highly detailed'], candidates: [], source: 'empty', mode }, via: 'fallback' };
     }
 
+    const brief = cands.slice(0, 32).map((v) => ({ n: v.n, t: v.t }));
+
     // 配了打标模型就走它：描述直接变 tag 列表，程序只做词库校验、去冲突和维度补齐
     if (taggerModel()) {
       try {
@@ -391,7 +393,6 @@
       }
     }
 
-    const brief = cands.slice(0, 32).map((v) => ({ n: v.n, t: v.t }));
     const groups = candidatesByDimension(cands);
     // 每维度只展示 12 个候选：够挑即可，太长会把小模型的 max_tokens 烧在重复 token 上
     const list = DIMENSIONS
