@@ -580,16 +580,21 @@
     const out = [...tags];
     const groups = candidatesByDimension(cands);
     const order = [...DIMENSIONS.map((d) => d.key), 'extra'];
+    // 每维最多补 2 个（发散 3 / 简洁 1）；不设上限会灌进无关细节，出鬼图
+    const perDimCap = m === MODES.simple ? 1 : (m === MODES.expand ? 3 : 2);
+    const perDimCount = {};
     let round = 0;
     while (out.length < m.min && round < 12) {
       let added = false;
       for (const key of order) {
         if (out.length >= m.min) break;
+        if ((perDimCount[key] || 0) >= perDimCap) continue;
         const bucket = groups[key] || [];
         for (const v of bucket) {
           if (out.includes(v.n)) continue;
           if (out.some((t) => sameFamily(t, v.n))) continue;
           out.push(v.n);
+          perDimCount[key] = (perDimCount[key] || 0) + 1;
           added = true;
           break; // 每轮每个维度只补一个，保证均衡
         }
