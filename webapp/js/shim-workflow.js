@@ -385,8 +385,21 @@
   /* ---------------- 步骤 2：抽主体 ---------------- */
 
   /** 描述里的概念 tag 优先：先把中文翻成 tag，再合并模型挑的、剔除噪声 */
-  async function stepExtractSubject(idea, mode, adult) {
+    /** 按 variant 打乱候选顺序，让同一条描述每次挑到的词不完全一样 */
+  function variantShuffle(list, variant) {
+    var arr = (list || []).slice();
+    var seed = (Number(variant) || 0) * 2654435761 % 4294967296;
+    for (var i = arr.length - 1; i > 0; i--) {
+      seed = (seed * 1103515245 + 12345) % 2147483648;
+      var j = seed % (i + 1);
+      var tmp = arr[i]; arr[i] = arr[j]; arr[j] = tmp;
+    }
+    return arr;
+  }
+
+async function stepExtractSubject(idea, mode, adult, variant) {
     const r = await stepExtractSubjectRaw(idea, mode, adult);
+    if (r && r.data && r.data.candidates) r.data.candidates = variantShuffle(r.data.candidates, variant);
     const C = (typeof window !== 'undefined' && window.XLW_CONCEPTS) || null;
     if (!C || !r || !r.data) return r;
     const matched = C.matchTags(idea);
@@ -529,7 +542,7 @@ async function stepExtractSubjectRaw(idea, mode = 'strict', adult = false) {
 
   async function stepFillDetails(tags, idea, mode = 'strict', variant = 0) {
     if (fastDetails()) {
-      const seed = [...String(idea || '')].reduce((n, ch) => (n * 31 + ch.charCodeAt(0)) % 100000, 7);
+      const seed = ([...String(idea || '')].reduce((n, ch) => (n * 31 + ch.charCodeAt(0)) % 100000, 7) + (Number(variant) || 0) * 17) % 100000;
       const off = Math.max(0, Number(variant) || 0) * 3;
       const pick = (pool, o) => pool[(seed + o + off) % pool.length];
       return {
@@ -658,8 +671,8 @@ async function stepExtractSubjectRaw(idea, mode = 'strict', adult = false) {
     try {
       let out;
       if (step === 'pick_recipe') out = await stepPickRecipe(idea);
-      else if (step === 'extract_subject') out = await stepExtractSubject(idea, mode, adult);
-      else if (step === 'fill_details') out = await stepFillDetails(tags, idea, mode);
+      else if (step === 'extract_subject') out = await stepExtractSubject(idea, mode, adult, b.variant);
+      else if (step === 'fill_details') out = await stepFillDetails(tags, idea, mode, b.variant);
       else if (step === 'negatives') out = await stepNegatives(tags, idea, mode, b.model);
       else if (step === 'assemble') return ok(await stepAssemble({ ...b, adult: adultMode }, idea));
       else return bad(400, `未知步骤：${step}`);

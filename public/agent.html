@@ -651,12 +651,13 @@
     scroll();
 
     try {
-      var r1 = await callStep({ step: 'pick_recipe', idea: text });
+      var runVariant = Math.floor(Math.random() * 97);
+    var r1 = await callStep({ step: 'pick_recipe', idea: text });
       addStep('① 选配方', r1.via, '<span style="color:var(--muted);font-size:12px">' +
         esc(r1.name || '—') + (r1.category ? ' · ' + esc(r1.category) : '') +
         (r1.why ? ' · ' + esc(r1.why) : '') + '</span>');
 
-      var r2 = await callStep({ step: 'extract_subject', idea: text, mode: mode });
+      var r2 = await callStep({ step: 'extract_subject', idea: text, mode: mode, variant: runVariant });
       var tagList = r2.tags || [];
       var candN = (r2.candidates || []).length;
       addStep('② 挑 tag', r2.via, chips(tagList) +
@@ -677,7 +678,8 @@
         composition: r3.composition,
         negative: r4.negative,
         model: MODEL,
-        tier: currentTier()
+        tier: currentTier(),
+        variant: runVariant
       });
       typing.remove();
       writeAgentState({ last: { prompt: r5.prompt, negative: r5.negative, recipe: r1.name, at: Date.now() } });

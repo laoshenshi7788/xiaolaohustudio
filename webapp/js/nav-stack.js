@@ -53,6 +53,44 @@
     return { d: 0, cachedHtml: Object.keys(spaHtmlCache).length, cachedSrc: Object.keys(spaScriptCache).length, liveScripts: countSpaScripts() };
   };
 
+
+  // ---- 页面实例缓存：第二次访问直接把原来的 DOM 装回去 ----
+  // 为什么这么做：每次导航都重跑页面脚本会重复绑定事件、重复请求接口，
+  // 用得越久越卡；缓存 DOM 后回访等于零成本。
+  var pageCache = Object.create(null);   // route -> { nodes:[], title, styles:[] }
+  var CACHE_MAX = 6;
+  var cacheOrder = [];
+
+  function routeKey() {
+    return location.pathname + location.search;
+  }
+
+  function saveCurrentPage() {
+    var key = routeKey();
+    var nodes = [];
+    for (var i = 0; i < document.body.childNodes.length; i++) {
+      var n = document.body.childNodes[i];
+      if (n.nodeType === 1 && n.tagName === 'SCRIPT') continue;
+      nodes.push(n);
+    }
+    if (!nodes.length) return;
+    pageCache[key] = { nodes: nodes, title: document.title, styles: Array.prototype.slice.call(document.querySelectorAll('style[data-spa-page]')) };
+    if (cacheOrder.indexOf(key) < 0) cacheOrder.push(key);
+    while (cacheOrder.length > CACHE_MAX) {
+      var old = cacheOrder.shift();
+      delete pageCache[old];
+    }
+  }
+
+  function restorePage(key) {
+    var hit = pageCache[key];
+    if (!hit) return false;
+    dropOldScripts();
+    document.body.innerHTML = '';
+    for (var i = 0; i < hit.nodes.length; i++) document.body.appendChild(hit.nodes[i]);
+    document.title = hit.title || document.title;
+    return true;
+  }
   function isGlobal(src) {
     return GLOBAL_SCRIPTS.some(function (g) { return src.indexOf(g) >= 0; });
   }
@@ -138,6 +176,16 @@
     if (url.pathname === location.pathname && url.search === location.search) return Promise.resolve();
 
     progress(true);
+    // 回访：直接装回缓存的 DOM（不重跑脚本、不重新请求）
+    if (pageCache[url.href] || pageCache[url.pathname + url.search]) {
+      var keyHit = pageCache[url.href] ? url.href : (url.pathname + url.search);
+      saveCurrentPage();
+      restorePage(keyHit);
+      if (!opts || !opts.replace) { try { history.pushState({ spa: 1 }, '', url.href); } catch (e) {} }
+      progress(false);
+      return Promise.resolve();
+    }
+    saveCurrentPage();
     dropOldScripts();
     var cachedHtml = recallHtml(url.href);
     var pageFetch = cachedHtml ? Promise.resolve(cachedHtml) : fetch(url.href, { credentials: 'same-origin' })
