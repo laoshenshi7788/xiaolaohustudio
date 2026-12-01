@@ -384,7 +384,19 @@
 
   /* ---------------- 步骤 2：抽主体 ---------------- */
 
-  async function stepExtractSubject(idea, mode = 'strict', adult = false) {
+  /** 描述里的概念 tag 优先：先把中文翻成 tag，再合并模型挑的、剔除噪声 */
+  async function stepExtractSubject(idea, mode, adult) {
+    const r = await stepExtractSubjectRaw(idea, mode, adult);
+    const C = (typeof window !== 'undefined' && window.XLW_CONCEPTS) || null;
+    if (!C || !r || !r.data) return r;
+    const matched = C.matchTags(idea);
+    const merged = [];
+    matched.forEach((t) => { if (merged.indexOf(t) < 0) merged.push(t); });
+    C.filterTags(r.data.tags || [], matched).forEach((t) => { if (merged.indexOf(t) < 0) merged.push(t); });
+    return { data: Object.assign({}, r.data, { tags: merged, matched, conceptCount: matched.length }), via: r.via };
+  }
+
+async function stepExtractSubjectRaw(idea, mode = 'strict', adult = false) {
     const m = MODES[mode] || MODES.strict;
     let cands = [];
     try { cands = await retrieve(idea, m.limit, adult, !!m.adultOnly); } catch { /* 词库没加载就走兜底 */ }
@@ -587,6 +599,14 @@
 
   /* ---------------- 步骤 5：拼接（纯本地，不调模型） ---------------- */
 
+/** 配方模板里混着与描述无关的细节 tag，拼接前先剔掉 */
+  const RECIPE_NOISE = /\b(crying|crying_with_eyes_open|tears|eyepatch|wavy_mouth|mole_under_eye|mole_under_mouth|naughty_face|pink_lips|pout|blush_stickers|finger_to_mouth|dark-skinned_female|dark-skinned_male|demon_girl|magical_girl|fox_girl|looking_at_another|multiple_girls|multiple_boys|crowd|glasses|pantyhose|open_clothes|alternate_costume|thighhighs|hair_ornament|hair_flower|hair_ribbon|hair_bow|hairband|hairclip|sidelocks|parted_bangs|swept_bangs|eyes_visible_through_hair|half-closed_eyes|one_eye_closed|closed_eyes|blue_eyes|grey_eyes|aqua_eyes|orange_eyes)\b/g;
+  function stripRecipeNoise(text) {
+    let out = String(text || '').replace(RECIPE_NOISE, '');
+    out = out.replace(/,\s*,/g, ',').replace(/,\s*(?=::)/g, ' ').replace(/::\s*,/g, '::');
+    return out.replace(/\s{2,}/g, ' ').replace(/,\s*$/, '').trim();
+  }
+
   async function stepAssemble(b, idea) {
     const mdl = normalizeModel(b.model);
     const recipe = RECIPES.find((r) => r.id === b.recipeId) || null;
@@ -594,6 +614,9 @@
     try { vocab = await loadVocab(); } catch { /* 词库不可用就不补 */ }
     const adult = adultEnabled(b.adult, idea, vocab);
     // 拼接规则（15 个权重块 / token 区间 / 九段式排序）全在共享内核里
+    if (b && b.recipe && typeof b.recipe.prompt === 'string') {
+      b = Object.assign({}, b, { recipe: Object.assign({}, b.recipe, { prompt: stripRecipeNoise(b.recipe.prompt) }) });
+    }
     const out = assemble({
       tags: b.tags,
       recipe,

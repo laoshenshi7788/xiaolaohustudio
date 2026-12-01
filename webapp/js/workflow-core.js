@@ -785,6 +785,17 @@ function sanitizePrompt(prompt, opts) {
     return PROMPT_TIERS[String(id || '').toLowerCase()] || PROMPT_TIERS.normal;
   }
 
+  const SCAFFOLD_NOISE = /\b(crying|crying_with_eyes_open|tears|eyepatch|wavy_mouth|mole_under_eye|mole_under_mouth|naughty_face|pink_lips|pout|blush_stickers|finger_to_mouth|dark-skinned_female|dark-skinned_male|demon_girl|magical_girl|fox_girl|looking_at_another|multiple_girls|multiple_boys|crowd|glasses|pantyhose|open_clothes|alternate_costume|thighhighs|hair_ornament|hair_flower|hair_ribbon|hair_bow|hairband|hairclip|sidelocks|parted_bangs|swept_bangs|eyes_visible_through_hair|half-closed_eyes|one_eye_closed|closed_eyes|blue_eyes|grey_eyes|aqua_eyes|orange_eyes)\b/g;
+
+  /** 配方模板里塞了一堆和描述无关的细节 tag，会互相打架（鬼图主因），这里剔掉 */
+  function stripNoiseFromScaffold(text) {
+    let out = String(text || '');
+    out = out.replace(SCAFFOLD_NOISE, '');
+    out = out.replace(/,\s*,/g, ',').replace(/,\s*(?=::)/g, ' ').replace(/::\s*,/g, '::');
+    out = out.replace(/\s{2,}/g, ' ').replace(/,\s*$/, '').trim();
+    return out;
+  }
+
 function assemble(o) {
     const opt = o || {};
     const mdl = String(opt.model || 'nai-diffusion-4-5-full');
@@ -813,7 +824,7 @@ function assemble(o) {
 
     // 学到的顺序：质量/风格/画师权重块 → 细节权重块 → 反风格块 → 普通 tag。
     // V5 取 promptV5（单冒号权重），V4.5 取 prompt（双冒号权重）。
-    const recipePrompt = recipePromptFor(recipe, v5);
+    const recipePrompt = stripNoiseFromScaffold(recipePromptFor(recipe, v5));
     const basePrompt = recipePrompt || fmtBlock(
       5,
       v5
@@ -855,6 +866,10 @@ function assemble(o) {
       try {
         const need = Math.max(mode.limit, Math.ceil(tagTarget / 2) + 60, 180);
         cands = opt.retrieve(opt.idea, Math.min(700, need), adultOn, adultOnly) || [];
+      // 检索出来的候选里混着与描述无关的细节（eyepatch / dark-skinned_male / crying…），
+      // 这些词进了提示词就是鬼图，先在候选层剔掉
+      var NOISE_RETRIEVE = /(crying|tears|eyepatch|wavy_mouth|mole_under|naughty_face|pink_lips|pout|blush_stickers|finger_to_mouth|dark-skinned|demon_girl|magical_girl|fox_girl|multiple_girls|multiple_boys|crowd|glasses|pantyhose|open_clothes|alternate_costume|thighhighs|hair_ornament|hair_flower|hair_ribbon|hair_bow|hairband|hairclip|sidelocks|parted_bangs|swept_bangs|eyes_visible_through_hair|half-closed_eyes|one_eye_closed|closed_eyes|blue_eyes|grey_eyes|aqua_eyes|orange_eyes)/i;
+      cands = cands.filter(function (c) { var n = (c && (c.n || c)) || ''; return !NOISE_RETRIEVE.test(n); });
         if (adultOnly) cands = cands.filter((v) => v && v.adult);
         else if (!adultOn) cands = cands.filter((v) => !(v && v.adult));
       } catch {
@@ -885,7 +900,7 @@ function assemble(o) {
     for (const t of tags) if (!used.has(t)) ordered.push(t);
 
     const parts = [withRating];
-    if (scaffold) parts.push(scaffold);
+    if (scaffold) parts.push(stripNoiseFromScaffold(scaffold));
     if (ordered.length) parts.push(ordered.join(', '));
     if (opt.camera) parts.push(String(opt.camera));
     if (opt.lighting) parts.push(String(opt.lighting));
@@ -897,7 +912,7 @@ function assemble(o) {
     for (const n of asArray(opt.negative)) if (n) negParts.push(clean(n));
     const negative = [...new Set(negParts.filter(Boolean))].join(', ');
 
-    const w = countWeighted([basePrompt, scaffold].filter(Boolean).join(', '), v5);
+    const w = countWeighted([basePrompt, stripNoiseFromScaffold(scaffold)].filter(Boolean).join(', '), v5);
     return {
       prompt,
       negative,
@@ -964,6 +979,7 @@ function assemble(o) {
     estTokens,
     fitTagsToTokens,
     assemble,
+    stripNoiseFromScaffold,
 
     sanitizeTags,
 

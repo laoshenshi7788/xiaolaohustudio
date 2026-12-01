@@ -1,0 +1,21 @@
+﻿const fs=require('fs');
+// 概念层单元测试
+const C=require('E:/workbuddy/2026-11-30-14-26-03/nai-studio/workflow-concepts.js');
+let pass=0,fail=0;
+const ok=(c,m)=>{ if(c){pass++} else {fail++; console.log('FAIL',m)} };
+const t1=C.matchTags('雨夜古寺里的女剑客，回头着的瞬间，湿透的长发');
+ok(t1.includes('1girl'),'女剑客→1girl');
+ok(t1.includes('sword'),'剑→sword');
+ok(t1.includes('temple'),'古寺→temple');
+ok(t1.includes('night'),'夜→night');
+ok(t1.includes('rain'),'雨→rain');
+ok(t1.includes('long_hair'),'长发→long_hair');
+console.log('匹配结果:', t1.join(', '));
+const noise=C.filterTags(['1girl','crying','eyepatch','dark-skinned_male','long_hair','sword'], t1);
+ok(!noise.includes('crying'),'哭不在描述里→删');
+ok(!noise.includes('eyepatch'),'眼罩→删');
+ok(!noise.includes('dark-skinned_male'),'深肤色男→删');
+ok(noise.includes('sword'),'sword 保留');
+console.log('过滤后:', noise.join(', '));
+console.log((fail?'FAIL':'PASS')+' 概念层测试 '+"'"+pass+'/'+(pass+fail)+"'");
+process.exit(fail?1:0);

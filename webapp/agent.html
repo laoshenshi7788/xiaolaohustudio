@@ -152,7 +152,8 @@
 <script src="./js/shim-core.js?v=20261201d"></script>
 <script src="./js/lib-bundle.js?v=20261201d"></script>
 <script src="./js/workflow-core.js?v=20261201d"></script>
-<script src="./js/shim-workflow.js?v=20261201d"></script>
+<script src="./js/concepts.js?v=20261201d"></script>
+  <script src="./js/shim-workflow.js?v=20261201d"></script>
 </head>
 <body>
 <style id="siteNavStyle">
@@ -396,6 +397,19 @@
     });
   }
   bindAutoGen();
+
+  /** 交给 assemble 之前最后过一遍：只留描述命中 + 非噪声的 tag */
+  function cleanTagsForAssemble(tags, idea) {
+    try {
+      var C = window.XLW_CONCEPTS;
+      if (!C) return tags;
+      var matched = C.matchTags(idea);
+      var out = [];
+      matched.forEach(function (t) { if (out.indexOf(t) < 0) out.push(t); });
+      C.filterTags(tags || [], matched).forEach(function (t) { if (out.indexOf(t) < 0) out.push(t); });
+      return out;
+    } catch (e) { return tags; }
+  }
 
   function currentTier() {
     try {
@@ -666,7 +680,7 @@
       addStep('② 挑 tag', r2.via, chips(tagList) +
         (candN ? '<div style="font-size:10.5px;color:var(--dim);margin-top:4px">词库候选 ' + candN + ' 个 → 选中 ' + tagList.length + ' 个</div>' : ''));
 
-      var r3 = await callStep({ step: 'fill_details', idea: text, tags: tagList, mode: mode });
+      var r3 = await callStep({ step: 'fill_details', idea: text, tags: cleanTagsForAssemble(tagList, text), mode: mode });
       addStep('③ 镜头构图', r3.via, chips([r3.camera, r3.lighting, r3.composition].filter(Boolean)));
 
       var r4 = await callStep({ step: 'negatives', idea: text, tags: tagList, mode: mode, model: MODEL });
