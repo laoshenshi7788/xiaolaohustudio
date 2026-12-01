@@ -89,7 +89,11 @@
     timeoutMs: 120000,
     proxy: '',
     apiToken: '',
-    llm: { enabled: false, preset: 'ollama', baseUrl: '', apiKey: '', model: '', temperature: 0.8, extraBody: null }
+    llm: { enabled: false, preset: 'ollama', baseUrl: '', apiKey: '', model: '', temperature: 0.8, extraBody: null,
+      taggerModel: '',
+      taggerBaseUrl: '',
+      strictCandidates: true,
+      fastDetails: false }
   };
 
   /* ------------------------------------------------------------------ */
@@ -129,6 +133,10 @@
         temperature: cfg.llm.temperature,
         hasKey: !!cfg.llm.apiKey,
         keyHint: (LLM_PRESETS.find((p) => p.id === cfg.llm.preset) || {}).keyHint || '按接口要求填',
+        taggerModel: cfg.llm.taggerModel || '',
+        taggerBaseUrl: cfg.llm.taggerBaseUrl || '',
+        strictCandidates: cfg.llm.strictCandidates === undefined ? true : !!cfg.llm.strictCandidates,
+        fastDetails: cfg.llm.fastDetails === undefined ? false : !!cfg.llm.fastDetails,
         extraBody: cfg.llm.extraBody ? JSON.stringify(cfg.llm.extraBody) : ''
       }
     };
@@ -1541,6 +1549,11 @@
       if (typeof llm.preset === 'string' && LLM_PRESETS.some((p) => p.id === llm.preset)) cfg.llm.preset = llm.preset;
       if (typeof llm.baseUrl === 'string') cfg.llm.baseUrl = llm.baseUrl.trim();
       if (typeof llm.model === 'string') cfg.llm.model = llm.model.trim();
+      // 打标模型与两个行为开关：以前没进白名单，页面一保存就被丢掉，表现为「切个页面配置就没了」
+      if (typeof llm.taggerModel === 'string') cfg.llm.taggerModel = llm.taggerModel.trim();
+      if (typeof llm.taggerBaseUrl === 'string') cfg.llm.taggerBaseUrl = llm.taggerBaseUrl.trim();
+      if (typeof llm.strictCandidates === 'boolean') cfg.llm.strictCandidates = llm.strictCandidates;
+      if (typeof llm.fastDetails === 'boolean') cfg.llm.fastDetails = llm.fastDetails;
       if (typeof llm.apiKey === 'string' && llm.apiKey.trim()) cfg.llm.apiKey = llm.apiKey.trim();
       if (llm.clearApiKey) cfg.llm.apiKey = '';
       if (llm.temperature != null) {
