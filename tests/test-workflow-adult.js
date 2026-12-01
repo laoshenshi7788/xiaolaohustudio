@@ -108,5 +108,24 @@ const promptTags = (p) => String(p).replace(/-?\d+(?:\.\d+)?::/g, ',').replace(/
 const leaked = promptTags(aOff.prompt).filter((t) => adultSet.has(t));
 ok(leaked.length === 0, `adult=off 的提示词里混进成人词：${leaked.slice(0, 3).join(',')}`);
 
+/* ---------- 7. NSFW 模式：只从成人维度取词 ---------- */
+const nsfw = CORE.assemble({
+  tags: [],
+  recipe,
+  model: 'nai-diffusion-4-5-full',
+  tokenMin: 220,
+  tokenMax: 280,
+  mode: 'nsfw',
+  idea: '成人向画面',
+  isAdultTag: (t) => adultSet.has(String(t).replace(/\s+/g, '_')),
+  retrieve: (q, limit, wantAdult, onlyAdult) => CORE.retrieveTags(q, vocab, limit, { adult: !!wantAdult, adultOnly: !!onlyAdult })
+});
+ok(nsfw.tokens >= 220 && nsfw.tokens <= 280, `NSFW 模式 token ${nsfw.tokens} 不在区间`);
+ok(nsfw.weightedBlocks >= 8, `NSFW 模式权重块只有 ${nsfw.weightedBlocks}`); // 这条用合成配方，块数本来就比真实配方少
+const nsfwTail = String(nsfw.prompt).split(/::,? /).pop();
+const nsfwPlain = nsfwTail.split(',').map((x) => x.trim().toLowerCase().replace(/\s+/g, '_')).filter(Boolean);
+const nsfwNonAdult = nsfwPlain.filter((t) => !adultSet.has(t));
+ok(nsfwPlain.length > 20, `NSFW 模式普通 tag 只有 ${nsfwPlain.length} 个`);
+ok(nsfwNonAdult.length === 0, `NSFW 模式混进非成人词：${nsfwNonAdult.slice(0, 3).join(',')}`);
 console.log(`成人词维度测试: ${pass} PASS / ${fail} FAIL（允许 ${adult.count} 条 / 排除 ${adult.blockedCount} 条）`);
 process.exit(fail ? 1 : 0);

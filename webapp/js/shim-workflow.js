@@ -203,13 +203,15 @@
   }
 
 
-  /** 检索交给共享内核：桌面版和网页版用同一份打分规则 */
-  async function retrieve(idea, limit, adult) {
-    return retrieveTags(idea, await loadVocab(), limit, { adult: !!adult });
+  /** 检索交给共享内核：桌面版和网页版用同一份打分规则；adultOnly = NSFW 模式 */
+  async function retrieve(idea, limit, adult, adultOnly) {
+    return retrieveTags(idea, await loadVocab(), limit, { adult: !!adult, adultOnly: !!adultOnly });
   }
 
-  /** auto/on/off → 本次是否启用成人维度 */
+  /** auto/on/off → 本次是否启用成人维度；NSFW 模式无条件启用 */
   async function wantAdult(mode, idea) {
+    const m = MODES[String(mode || '')];
+    if (m && m.adultOnly) return true;
     return adultEnabled(mode, idea, await loadVocab());
   }
 
@@ -283,7 +285,7 @@
   async function stepExtractSubject(idea, mode = 'strict', adult = false) {
     const m = MODES[mode] || MODES.strict;
     let cands = [];
-    try { cands = await retrieve(idea, m.limit, adult); } catch { /* 词库没加载就走兜底 */ }
+    try { cands = await retrieve(idea, m.limit, adult, !!m.adultOnly); } catch { /* 词库没加载就走兜底 */ }
     if (!cands.length) {
       return { data: { tags: ['best quality', 'highly detailed'], candidates: [], source: 'empty', mode }, via: 'fallback' };
     }
@@ -303,7 +305,9 @@
       `本次模式——${m.hint}`,
       `挑 ${coreMin}-${coreMax} 个最贴切的核心 tag；程序会按维度补到约 ${NAI_LEARNED.tags.typical} 个 tag / ${NAI_LEARNED.tokens.typical} token。`,
       '按维度覆盖：主体、发型发色、眼睛、表情、服装、姿势动作、背景场景——每个维度都选一两个，不要只堆同一类。',
-      adult ? '本次允许成人向 tag：候选里的【成人】维度按画面需要挑选，和其他维度同等对待。' : '',
+      m.adultOnly
+        ? '本次是 NSFW 模式：候选里只有【成人】维度的词，全部从这里挑，普通题材的装饰词不要用。'
+        : adult ? '本次允许成人向 tag：候选里的【成人】维度按画面需要挑选，和其他维度同等对待。' : '',
       '规则：',
       '1. 必须从「候选」里原样复制 tag，这些是确认存在的。',
       '2. 描述里提到的优先选；描述没写的维度（如发色、眼睛、服装），按画面合理补上。',
@@ -421,7 +425,7 @@
       lighting: b.lighting,
       composition: b.composition,
       negative: b.negative,
-      retrieve: (q, limit, wantAdultTags) => retrieveTags(q, vocab, limit, { adult: !!wantAdultTags })
+      retrieve: (q, limit, wantAdultTags, adultOnly) => retrieveTags(q, vocab, limit, { adult: !!wantAdultTags, adultOnly: !!adultOnly })
     });
     return { ...out, adult };
   }
@@ -439,7 +443,8 @@
     const mode = MODES[String(b.mode || '')] ? String(b.mode) : 'strict';
     const adultMode = ['auto', 'on', 'off'].includes(String(b.adult || '')) ? String(b.adult) : 'auto';
     let adult = false;
-    try { adult = await wantAdult(adultMode, idea); } catch { adult = adultMode === 'on'; }
+    if (MODES[mode] && MODES[mode].adultOnly) adult = true;
+    else try { adult = await wantAdult(adultMode, idea); } catch { adult = adultMode === 'on'; }
     const tags = asArray(b.tags).map(clean).filter(Boolean).slice(0, 60);
 
     try {

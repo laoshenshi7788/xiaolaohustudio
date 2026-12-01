@@ -33,6 +33,11 @@
     simple: {
       label: '简洁', limit: 60, min: 10, max: 15,
       hint: '只保留核心 tag，但仍覆盖主体、发型、眼睛、服装、姿势这几个基本维度，不要堆氛围词。'
+    },
+    // NSFW 模式：强制开启成人维度，并且只从成人维度取词（不混入普通题材 tag）
+    nsfw: {
+      label: 'NSFW', limit: 220, min: 24, max: 40, adultOnly: true,
+      hint: '只输出成人向 tag：从成人维度里挑，画面构成仍要完整（人数、体型、服饰状态、姿势、场景），不要混普通题材的装饰词。'
     }
   };
 
@@ -291,6 +296,7 @@
 
   /** 每个维度最多 90 个：模型只展示前 12，其余给 token 补齐用 */
   const DIM_BUCKET_CAP = 90;
+  const ADULT_BUCKET_CAP = 400;
 
   const DIM_INDEX_CACHE = new WeakMap();
   function buildDimIndex(vocab) {
@@ -304,7 +310,8 @@
       const cn = v.t || '';
       if (!cn) continue;
       // 成人词单独进 adult 桶，同时也进它字面对应的普通维度（开成人词时两边都能取到）
-      if (v.adult && index.adult.length < DIM_BUCKET_CAP) index.adult.push(v);
+      // 成人维度单独给更大的池子：NSFW 模式只从这池里取词，90 个不够填满 token 区间
+      if (v.adult && index.adult.length < ADULT_BUCKET_CAP) index.adult.push(v);
       for (const d of DIMENSIONS) {
         if (d.adult) continue;
         const bucket = index[d.key];
@@ -331,7 +338,9 @@
   function retrieveTags(idea, vocab, limit = 160, opts) {
     const list = Array.isArray(vocab) ? vocab : [];
     const text = String(idea || '').toLowerCase();
-    const adultOn = !!(opts && opts.adult);
+    const adultOnly = !!(opts && opts.adultOnly);
+    // NSFW 模式本身就是「只要成人词」，顺手把开关一起打开
+    const adultOn = adultOnly || !!(opts && opts.adult);
     if (!list.length) return [];
 
     const grams = new Set();
@@ -345,7 +354,7 @@
 
     const hits = [];
     for (const v of list) {
-      if (v.adult && !adultOn) continue; // 没开成人词就当它不存在
+      if (v.adult ? !adultOn : adultOnly) continue; // 没开成人词就当它不存在；NSFW 模式下普通词也不进候选
       if (isCharacterTag(v)) continue;
       const cn = v.t || '';
       if (!cn) continue;
@@ -381,9 +390,12 @@
     const index = buildDimIndex(list);
     for (const d of DIMENSIONS) {
       if (d.adult && !adultOn) continue;
-      const bucket = (index[d.key] || []).slice(0, Math.ceil(limit / DIMENSIONS.length) + 6);
+      if (adultOnly && !d.adult) continue; // NSFW 模式不拿普通题材补候选
+      // 成人维度在 NSFW 模式下独吞整个候选配额，否则 pool 太小、token 区间填不满
+      const perDim = d.adult && adultOnly ? limit : Math.ceil(limit / DIMENSIONS.length) + 6;
+      const bucket = (index[d.key] || []).slice(0, perDim);
       for (const v of bucket) {
-        if (v.adult && !adultOn) continue; // 复用的是同一个词库对象，这里也要挡一次
+        if (v.adult ? !adultOn : adultOnly) continue; // 复用的是同一个词库对象，这里也要挡一次
         if (seen.has(v.n)) continue;
         seen.add(v.n);
         out.push(v);
@@ -618,6 +630,9 @@
     const tMin = Math.max(32, Math.min(512, Number(opt.tokenMin) || NAI_LEARNED.tokens.min));
     const tMax = Math.max(tMin, Math.min(512, Number(opt.tokenMax) || NAI_LEARNED.tokens.max));
     const mode = MODES[String(opt.mode || '')] || MODES.strict;
+    // NSFW 模式：强制开成人维度，并且普通题材词不参与补齐
+    const adultOnly = !!mode.adultOnly;
+    const adultOn = adultOnly || !!opt.adult;
 
     // 学到的顺序：质量/风格/画师权重块 → 细节权重块 → 反风格块 → 普通 tag。
     // V5 取 promptV5（单冒号权重），V4.5 取 prompt（双冒号权重）。
@@ -629,7 +644,7 @@
         : ['masterpiece', 'best quality', 'very aesthetic', 'absurdres', 'highres'],
       v5
     );
-    const scaffold = buildScaffold(basePrompt, v5, tMax, { adult: !!opt.adult, isAdultTag: opt.isAdultTag });
+    const scaffold = buildScaffold(basePrompt, v5, tMax, { adult: adultOn, isAdultTag: opt.isAdultTag });
 
     // 固定部分（权重块 + 镜头/光线/构图）先算 token，tag 预算 = 目标区间 - 固定部分
     const fixed = [basePrompt, scaffold];
@@ -645,15 +660,16 @@
 
     // 普通 tag 目标按样本中位 52；只在「确实不够」时才去拉词库候选（检索不便宜）
     let cands = Array.isArray(opt.cands) ? opt.cands : [];
-    const adultOn = !!opt.adult;
-    if (!adultOn) cands = cands.filter((v) => !(v && v.adult));
+    if (adultOnly) cands = cands.filter((v) => v && v.adult);
+    else if (!adultOn) cands = cands.filter((v) => !(v && v.adult));
     const shortOfTags = () =>
       estimateTokens(tags.join(', ')) < tagTarget || tags.length < NAI_LEARNED.tags.typical - 15;
     if (!cands.length && shortOfTags() && typeof opt.retrieve === 'function') {
       try {
         const need = Math.max(mode.limit, Math.ceil(tagTarget / 2) + 60, 180);
-        cands = opt.retrieve(opt.idea, Math.min(700, need), adultOn) || [];
-        if (!adultOn) cands = cands.filter((v) => !(v && v.adult));
+        cands = opt.retrieve(opt.idea, Math.min(700, need), adultOn, adultOnly) || [];
+        if (adultOnly) cands = cands.filter((v) => v && v.adult);
+        else if (!adultOn) cands = cands.filter((v) => !(v && v.adult));
       } catch {
         cands = [];
       }

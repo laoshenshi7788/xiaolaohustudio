@@ -53,6 +53,14 @@
     border: 1px solid var(--line-2); color: var(--text); font-size: 12.5px; padding: 8px 14px; border-radius: 9px; z-index: 80; }
   .toast[hidden] { display: none; }
   @media (max-width: 700px) { .fail { grid-template-columns: 1fr; } .fail .i { text-align: left; } }
+
+  /* 失败记录的「原始 JSON」折叠块：红色文字之外要能看到接口/后端返回的完整结构 */
+  .fail details.raw { margin: 4px 0 2px; }
+  .fail details.raw summary { cursor: pointer; font-size: 10.5px; color: var(--dim); }
+  .fail details.raw summary:hover { color: var(--gold); }
+  .fail details.raw pre { margin: 4px 0 0; padding: 6px 8px; background: #0e0e13; border: 1px solid var(--line);
+    border-radius: 6px; font-size: 10.5px; line-height: 1.6; max-height: 240px; overflow: auto;
+    white-space: pre-wrap; word-break: break-all; color: var(--muted); }
 </style>
 <script src="./js/shim-base.js"></script>
 <script src="./js/shim-gallery.js"></script>
@@ -226,6 +234,7 @@
       return '<div class="fail">' +
         '<div class="t">' + esc(fmt(f.at)) + '</div>' +
         '<div class="e">' + esc(f.error || '未知错误') + '</div>' +
+        '<details class="raw"><summary>原始 JSON</summary><pre>' + esc(JSON.stringify(f, null, 2)) + '</pre></details>' +
         '<div class="i">' + esc(f.id || '—') + (f.source ? ' · ' + esc(f.source) : '') + '</div>' +
         '</div>';
     }).join('');
@@ -263,5 +272,6 @@
   window.addEventListener('beforeunload', function () { clearInterval(timer); });
 })();
 </script>
+  <script src="./js/update.js"></script>
 </body>
 </html>

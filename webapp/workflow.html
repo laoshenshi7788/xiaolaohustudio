@@ -200,6 +200,7 @@
     <button type="button" data-mode="strict" class="on">遵循</button>
     <button type="button" data-mode="expand">发散</button>
     <button type="button" data-mode="simple">简洁</button>
+    <button type="button" data-mode="nsfw" title="强制开启成人维度，只从成人维度取词">NSFW</button>
     <span id="modeHint">贴着你的描述来，不额外加戏</span>
   </div>
 
@@ -231,6 +232,7 @@
   var state = { recipe: null, tags: [], camera: '', lighting: '', composition: '', negative: [], prompt: '', neg: '' };
   var mode = 'strict';
   var MODE_HINTS = {
+    nsfw: '只输出成人向 tag：强制开成人维度，普通题材装饰词不参与',
     strict: '贴合描述，按 NovelAI 常规把画面填满',
     expand: '充分发散，补齐外貌/服装/场景/氛围',
     simple: '只留核心，但仍覆盖基本维度'
@@ -242,6 +244,8 @@
       mode = b.dataset.mode;
       document.querySelectorAll('.modes button').forEach(function (x) { x.classList.toggle('on', x === b); });
       $('#modeHint').textContent = MODE_HINTS[mode] || '';
+      // NSFW 模式与成人词开关联动：进了 NSFW 就把成人词切成总是启用
+      if (mode === 'nsfw' && $('#adultSel')) { $('#adultSel').value = 'on'; $('#adultSel').title = 'NSFW 模式已强制启用成人词'; }
     });
   });
 
@@ -482,5 +486,6 @@
   buildUI();
 })();
 </script>
+  <script src="./js/update.js"></script>
 </body>
 </html>

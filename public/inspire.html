@@ -261,7 +261,7 @@ function card(r) {
   `;
 
   // 有实拍封面就用封面，没有就保留渐变块
-  const cover = `/images/cover-${encodeURIComponent(r.id)}.png`;
+  const cover = `/images/cover-${encodeURIComponent(r.id)}.webp`;
   const probe = new Image();
   probe.onload = () => el.querySelector('.art')?.style.setProperty('--cover', `url("${cover}")`);
   probe.src = cover;

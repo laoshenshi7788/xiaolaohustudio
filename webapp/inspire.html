@@ -269,6 +269,17 @@ function card(r) {
   const cover = `./images/cover-${encodeURIComponent(r.id)}.webp`;
   const probe = new Image();
   probe.onload = () => el.querySelector('.art').style.setProperty('--cover', `url("${cover}")`);
+  probe.onerror = () => {
+    // 少数配方没有封面图：渐变底上写名字，别让人以为是加载失败
+    const art = el.querySelector('.art');
+    if (art && !art.querySelector('.coverless')) {
+      const tag = document.createElement('span');
+      tag.className = 'coverless';
+      tag.textContent = r.name || '';
+      tag.style.cssText = 'position:absolute;left:10px;top:8px;z-index:2;font-size:10.5px;padding:2px 7px;border-radius:999px;color:#efe6d6;background:rgba(8,8,10,.62);border:1px solid rgba(216,169,95,.28);';
+      art.appendChild(tag);
+    }
+  };
   probe.src = cover;
 
   el.onclick = () => applyRecipe(r);
@@ -318,5 +329,6 @@ function applyRecipe(r) {
   }
 })();
 </script>
+  <script src="./js/update.js"></script>
 </body>
 </html>
