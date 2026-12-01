@@ -344,7 +344,12 @@ function applyRecipe(r) {
   $$('.preset').forEach((el) => el.classList.remove('active'));
 
   $('#artists').value = '';
-  $('#style').value = r.prompt; // 配方是成品串，整段放进风格位
+  // 配方自带 V4.5 / V5 双版本提示词：按当前选中的模型自动用对应版本
+  const modelSel = $('#model');
+  const curModel = modelSel ? modelSel.value : '';
+  const isV5 = /nai-diffusion-5/.test(curModel);
+  const promptToUse = (isV5 && r.promptV5) ? r.promptV5 : r.prompt;
+  $('#style').value = promptToUse; // 配方是成品串，整段放进风格位
   $('#negative').value = r.negative || '';
   $('#recipeSummary').textContent = r.name;
 
@@ -433,7 +438,12 @@ function runAgentAction(name, args) {
 /** 手动改过风格词就不再算套用中 */
 function syncRecipeState() {  if (!S.activeRecipe) return;
   const r = S.recipes.find((x) => x.id === S.activeRecipe);
-  if (!r || $('#style').value !== r.prompt) {
+  if (!r) return;
+  // 配方有 V4.5/V5 双版本，两个版本都算"套用中"，手动改成其它词才算脱离
+  const cur = $('#style').value;
+  const isV5 = /nai-diffusion-5/.test(($('#model') || {}).value || '');
+  const expected = (isV5 && r.promptV5) ? r.promptV5 : r.prompt;
+  if (cur !== expected && cur !== r.prompt && cur !== (r.promptV5 || '')) {
     S.activeRecipe = null;
     $('#recipeSummary').textContent = '未套用';
     renderRecipeList();
@@ -1738,18 +1748,20 @@ function renderInspire() {
       <span class="inspire-name">${escapeHtml(r.name)}</span>
       <span class="inspire-cat">${escapeHtml(r.category || '')}</span>
     `;
-    // 有实拍封面就用实拍图，没有再回退到渐变块
-    const cover = `/images/cover-${encodeURIComponent(r.id)}.png`;
+    // 有实拍封面（webp 缩略图）就用实拍图，没有再回退到渐变块
+    const cover = `./images/cover-${encodeURIComponent(r.id)}.webp`;
     const probe = new Image();
     probe.onload = () => b.style.setProperty('--cover', `url("${cover}")`);
     probe.src = cover;
-    // 模型徽标：读配方自带的适用模型（不是封面生成时的模型）
+    // 模型徽标：V4.5/V5 双版本都标出来（配方自带两套提示词，按出图模型自动切换）
     const label = modelLabel(r.model);
     if (label) {
       const badge = document.createElement('span');
       badge.className = 'inspire-model';
-      badge.textContent = label;
-      badge.title = `该配方适用于 ${label}`;
+      badge.textContent = r.promptV5 ? 'V4.5 ⇄ V5' : label;
+      badge.title = r.promptV5
+        ? `该配方自带 V4.5 与 V5 两套提示词，套用时按当前出图模型自动切换（源自 ${label}）`
+        : `该配方适用于 ${label}`;
       b.appendChild(badge);
     }
     b.onclick = () => applyRecipe(r);

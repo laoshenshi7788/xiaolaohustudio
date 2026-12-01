@@ -1182,7 +1182,8 @@ const RECIPES = [
       }
     ],
     "prompt": "5::masterpiece, best quality ::, 3.65::3D, realistic, photorealistic ::, 1.75::Artist:jagercoke ::,1.55::Artist:tangerine_(dudu) ::, 1.15::Artist:nixeu ::, 0.65::Artist:naohiro_ito ::,1.25::Artist:bm94199 ::,1.05::artist:seven_(sixplusone) ::,-5::2D ::, year2025,cinematic lighting,volumetric lighting, soft shadows,no text,",
-    "negative": "low quality, worst quality,artist collaboration ,bad anatomy,extra fingers,extra legs, missing legs, missing fingers, unnatural body, bad proportions, deformed hands, unrealistic eyes, plastic skin, doll-like, blurry background, poorly drawn face, text, watermark, abstract background, low resolution"
+    "negative": "low quality, worst quality,artist collaboration ,bad anatomy,extra fingers,extra legs, missing legs, missing fingers, unnatural body, bad proportions, deformed hands, unrealistic eyes, plastic skin, doll-like, blurry background, poorly drawn face, text, watermark, abstract background, low resolution",
+    "promptV5": "5:best quality, amazing quality, very aesthetic, 3.65:3D, realistic, photorealistic, 1.75:Artist:jagercoke,1.55:Artist:tangerine_(dudu), 1.15:Artist:nixeu, 0.65:Artist:naohiro_ito,1.25:Artist:bm94199,1.05:artist:seven_(sixplusone),-5:2D, year2025,cinematic lighting,volumetric lighting, soft shadows,no text,",
   },
   {
     "id": "r3d-light",
@@ -1210,7 +1211,8 @@ const RECIPES = [
       }
     ],
     "prompt": "best quality, masterpiece, \n2.00::3D ::,\n1.35::Artist:tangerine_(dudu) ::,\n1.15::Artist:jagercoke ::,\n1.15::Artist:nixeu ::,\n0.65::Artist:ria_(baka-neearts) ::,\n-0.85::2D ::,\n-0.85::anime ::,\nrealistic, photorealistic, no text, volumetric lighting, soft shadows,",
-    "negative": ""
+    "negative": "",
+    "promptV5": "best quality, masterpiece, \n2.00:3D,\n1.35:Artist:tangerine_(dudu),\n1.15:Artist:jagercoke,\n1.15:Artist:nixeu,\n0.65:Artist:ria_(baka-neearts),\n-0.85:2D,\n-0.85:anime,\nrealistic, photorealistic, no text, volumetric lighting, soft shadows,",
   },
   {
     "id": "r3d-sculpt",
@@ -1246,7 +1248,8 @@ const RECIPES = [
       }
     ],
     "prompt": "5::masterpiece, best quality ::, 3.65::3D, realistic, photorealistic ::,\n1.75::Artist:ruanjia ::,\n1.15::Artist:tangerine_(dudu) ::,\n1.05::artist:seven_(sixplusone) ::, \n0.85::Artist:Michelangelo ::,\n0.85::Artist:shal.e ::,\n1.05::Artist:nixeu ::,\n-5::2D ::, \nyear2025,cinematic lighting,volumetric lighting, soft shadows,no text,",
-    "negative": ""
+    "negative": "",
+    "promptV5": "5:best quality, amazing quality, very aesthetic, 3.65:3D, realistic, photorealistic,\n1.75:Artist:ruanjia,\n1.15:Artist:tangerine_(dudu),\n1.05:artist:seven_(sixplusone), \n0.85:Artist:Michelangelo,\n0.85:Artist:shal.e,\n1.05:Artist:nixeu,\n-5:2D, \nyear2025,cinematic lighting,volumetric lighting, soft shadows,no text,",
   },
   {
     "id": "r3d-ruanjia",
@@ -1282,7 +1285,8 @@ const RECIPES = [
       }
     ],
     "prompt": "5::masterpiece, best quality ::, 3.65::3D, realistic, photorealistic ::,1.75::Artist:bm94199 ::,1.35::Artist:ruanjia ::,1.05::Artist:wo_jiushi_kanbudong ::,1.05::artist:seven_(sixplusone) ::,0.85::Artist:shal.e ::,0.75::Artist:nixeu ::,-5::2D ::, year2025,cinematic lighting,volumetric lighting, soft shadows,no text,",
-    "negative": ""
+    "negative": "",
+    "promptV5": "5:best quality, amazing quality, very aesthetic, 3.65:3D, realistic, photorealistic,1.75:Artist:bm94199,1.35:Artist:ruanjia,1.05:Artist:wo_jiushi_kanbudong,1.05:artist:seven_(sixplusone),0.85:Artist:shal.e,0.75:Artist:nixeu,-5:2D, year2025,cinematic lighting,volumetric lighting, soft shadows,no text,",
   },
   {
     "id": "r3d-photo",
@@ -1326,7 +1330,8 @@ const RECIPES = [
       }
     ],
     "prompt": "5::masterpiece, best quality ::, 3.65::3D, realistic, photorealistic ::,\n2.25::Artist:bm94199 ::,\n1.85::Artist:yueko (jiayue wu) ::,\n1.35::Artist:ruanjia ::,\n1.35::Artist:wo_jiushi_kanbudong ::,\n1.05::artist:seven_(sixplusone) ::,\n1.05::Artist:slash (slash-soft) ::,\n0.85::Artist:shal.e ::,\n0.75::Artist:nixeu ::,\n-5::2D ::, year2025,cinematic lighting,volumetric lighting, soft shadows,no text,",
-    "negative": ""
+    "negative": "",
+    "promptV5": "5:best quality, amazing quality, very aesthetic, 3.65:3D, realistic, photorealistic,\n2.25:Artist:bm94199,\n1.85:Artist:yueko (jiayue wu),\n1.35:Artist:ruanjia,\n1.35:Artist:wo_jiushi_kanbudong,\n1.05:artist:seven_(sixplusone),\n1.05:Artist:slash (slash-soft),\n0.85:Artist:shal.e,\n0.75:Artist:nixeu,\n-5:2D, year2025,cinematic lighting,volumetric lighting, soft shadows,no text,",
   },
   {
     "id": "r3d-photo-hi",
@@ -1374,7 +1379,8 @@ const RECIPES = [
       }
     ],
     "prompt": "5::masterpiece, best quality ::, 3.65::3D, realistic, photorealistic ::,2.25::Artist:bm94199 ::,1.85::Artist:yueko (jiayue wu) ::,1.35::Artist:ruanjia ::,1.35::Artist:wo_jiushi_kanbudong ::,1.05::artist:seven_(sixplusone) ::,1.05::Artist:slash (slash-soft) ::,0.85::Artist:shal.e ::,0.75::Artist:nixeu ::,0.55::Artist:billyhhyb ::,-5::2D ::,-1::vivid::, year2025, cinematic , 0.9::lighting, volumetric lighting, no text, realistic, photo, real, artbook ::, 0.2::monochrome ::, 1.2::small eyes ::, 0.8::clean, normal ::,no text,",
-    "negative": ""
+    "negative": "",
+    "promptV5": "5:best quality, amazing quality, very aesthetic, 3.65:3D, realistic, photorealistic,2.25:Artist:bm94199,1.85:Artist:yueko (jiayue wu),1.35:Artist:ruanjia,1.35:Artist:wo_jiushi_kanbudong,1.05:artist:seven_(sixplusone),1.05:Artist:slash (slash-soft),0.85:Artist:shal.e,0.75:Artist:nixeu,0.55:Artist:billyhhyb,-5:2D,-1:vivid, year2025, cinematic , 0.9:lighting, volumetric lighting, no text, realistic, photo, real, artbook, 0.2:monochrome, 1.2:small eyes, 0.8:clean, normal,no text,",
   },
   {
     "id": "r3d-dslr",
@@ -1422,7 +1428,8 @@ const RECIPES = [
       }
     ],
     "prompt": "5::masterpiece, best quality ::, 3.65::realistic, photorealistic ::,2.25::Artist:bm94199 ::,1.85::Artist:yueko (jiayue wu) ::,1.35::Artist:ruanjia ::,1.35::Artist:wo_jiushi_kanbudong ::,1.05::artist:seven_(sixplusone) ::,1.05::Artist:slash (slash-soft) ::,0.85::Artist:shal.e ::,0.75::Artist:nixeu ::,0.55::Artist:billyhhyb ::,-5::2D ::,1.5::3D ::,cinematic, artistic, DSLR photo, 8k, sharp focus, extremely detailed,{{{cinematic lighting}}}, beautiful color grading, golden hour lighting, lens flare, depth of field,{muted color palette},no text,",
-    "negative": ""
+    "negative": "",
+    "promptV5": "5:best quality, amazing quality, very aesthetic, 3.65:realistic, photorealistic,2.25:Artist:bm94199,1.85:Artist:yueko (jiayue wu),1.35:Artist:ruanjia,1.35:Artist:wo_jiushi_kanbudong,1.05:artist:seven_(sixplusone),1.05:Artist:slash (slash-soft),0.85:Artist:shal.e,0.75:Artist:nixeu,0.55:Artist:billyhhyb,-5:2D,1.5:3D,cinematic, artistic, DSLR photo, 8k, sharp focus, extremely detailed,{{{cinematic lighting}}}, beautiful color grading, golden hour lighting, lens flare, depth of field,{muted color palette},no text,",
   },
   {
     "id": "anime-official",
@@ -1454,7 +1461,8 @@ const RECIPES = [
       }
     ],
     "prompt": "4::masterpiece, best quality ::, 2::official art, year2025 ::, 1.55::artist:nobusawa_osamu ::, 1.55::artist:tedain ::, 0.65::artist:houkisei ::,\n\n0.85::artist:blue_gk ::,0.65::artist:kcccc ::,-2::3D, chibi,realistic ::, no text,",
-    "negative": "worst quality,low quality,artist collaboration, bad anatomy,extra fingers,extra legs, missing legs, missing fingers, mutation, text, watermark, low resolution"
+    "negative": "worst quality,low quality,artist collaboration, bad anatomy,extra fingers,extra legs, missing legs, missing fingers, mutation, text, watermark, low resolution",
+    "promptV5": "4:best quality, amazing quality, very aesthetic, 2:official art, year2025, 1.55:artist:nobusawa_osamu, 1.55:artist:tedain, 0.65:artist:houkisei,\n\n0.85:artist:blue_gk,0.65:artist:kcccc,-2:3D, chibi,realistic, no text,",
   },
   {
     "id": "anime-min",
@@ -1478,7 +1486,8 @@ const RECIPES = [
       }
     ],
     "prompt": "4::masterpiece, best quality ::, 2::official art, year2025 ::, 1.55::artist:nobusawa_osamu ::, 1.55::artist:tedain ::, 0.65::artist:houkisei ::, -2::3D, chibi,realistic ::, no text",
-    "negative": ""
+    "negative": "",
+    "promptV5": "4:best quality, amazing quality, very aesthetic, 2:official art, year2025, 1.55:artist:nobusawa_osamu, 1.55:artist:tedain, 0.65:artist:houkisei, -2:3D, chibi,realistic, no text",
   },
   {
     "id": "anime-pastel",
@@ -1514,7 +1523,8 @@ const RECIPES = [
       }
     ],
     "prompt": "masterpiece, best quality,year2025,anime style, official art style,\n\n1.55::artist:nobusawa_osamu ::,\n\n1.35::artist:tedain ::,\n\n0.95::artist:asou_(asabu202) ::,\n\n1.05::Artist:kcccc ::,\n\n1.05::Artist:nixeu ::,\n\n0.75::Artist:rella ::,\n\ndesaturated, muted colors, pastel palette, soft lighting,\n\nlow contrast, gentle shading, matte background,\n\novercast sky, natural lighting, cinematic atmosphere,\n\nsoft focus, delicate details, ambient occlusion,no text,",
-    "negative": ""
+    "negative": "",
+    "promptV5": "best quality, amazing quality, very aesthetic,year2025,anime style, official art style,\n\n1.55:artist:nobusawa_osamu,\n\n1.35:artist:tedain,\n\n0.95:artist:asou_(asabu202),\n\n1.05:Artist:kcccc,\n\n1.05:Artist:nixeu,\n\n0.75:Artist:rella,\n\ndesaturated, muted colors, pastel palette, soft lighting,\n\nlow contrast, gentle shading, matte background,\n\novercast sky, natural lighting, cinematic atmosphere,\n\nsoft focus, delicate details, ambient occlusion,no text,",
   },
   {
     "id": "anime-rella",
@@ -1554,7 +1564,8 @@ const RECIPES = [
       }
     ],
     "prompt": "4::masterpiece, best quality ::, 2::official art, year2024 ::,1.95::Artist:nobusawa_osamu ::,1.05::Artist:bilibili_xiaolu ::,1.75::Artist:houkisei ::,0.75::Artist:as109 ::,0.75::Artist:qiandaiyiyu ::,1.25::Artist:rella ::,0.85::Artist:void_0 ::,no text,",
-    "negative": ""
+    "negative": "",
+    "promptV5": "4:best quality, amazing quality, very aesthetic, 2:official art, year2024,1.95:Artist:nobusawa_osamu,1.05:Artist:bilibili_xiaolu,1.75:Artist:houkisei,0.75:Artist:as109,0.75:Artist:qiandaiyiyu,1.25:Artist:rella,0.85:Artist:void_0,no text,",
   },
   {
     "id": "anime-takase",
@@ -1598,7 +1609,8 @@ const RECIPES = [
       }
     ],
     "prompt": "4::masterpiece, best quality ::, 2::official art, year2024 ::,\n\n1.45::Artist:takase_akiko ::,\n\n1.05::Artist:houkisei ::,\n\n0.85::Artist:rella ::,\n\n0.75::Artist:hiten_(hitenkei) ::,\n\n0.75::Artist:qiandaiyiyu ::,\n\n0.75::Artist:vardan ::,\n\n0.75::Artist:wo_jiushi_kanbudong ::,\n\n0.55::Artist:john_hathway ::,\n\n-3::3D ::,\n\nno text,",
-    "negative": ""
+    "negative": "",
+    "promptV5": "4:best quality, amazing quality, very aesthetic, 2:official art, year2024,\n\n1.45:Artist:takase_akiko,\n\n1.05:Artist:houkisei,\n\n0.85:Artist:rella,\n\n0.75:Artist:hiten_(hitenkei),\n\n0.75:Artist:qiandaiyiyu,\n\n0.75:Artist:vardan,\n\n0.75:Artist:wo_jiushi_kanbudong,\n\n0.55:Artist:john_hathway,\n\n-3:3D,\n\nno text,",
   },
   {
     "id": "contrast-basic",
@@ -1646,7 +1658,8 @@ const RECIPES = [
       }
     ],
     "prompt": "4::masterpiece, best quality ::, 2::official art, year2024, year2025 ::,2.25::Artist:youngjoo kjy ::,1.45::artist:nardack ::,1.25::Artist:rella ::,1.05::Artist:qiandaiyiyu ::,1.05::Artist:atdan ::,0.85::Artist:void_0 ::,0.65::Artist:stu_dts ::,0.75::Artist:wo_jiushi_kanbudong ::,0.75::Artist:nixeu ::,-3::3D ::,1.35::rim lighting, deep shadows,volumetric lighting,high contrast, cinematic lighting ::,no text,",
-    "negative": ""
+    "negative": "",
+    "promptV5": "4:best quality, amazing quality, very aesthetic, 2:official art, year2024, year2025,2.25:Artist:youngjoo kjy,1.45:artist:nardack,1.25:Artist:rella,1.05:Artist:qiandaiyiyu,1.05:Artist:atdan,0.85:Artist:void_0,0.65:Artist:stu_dts,0.75:Artist:wo_jiushi_kanbudong,0.75:Artist:nixeu,-3:3D,1.35:rim lighting, deep shadows,volumetric lighting,high contrast, cinematic lighting,no text,",
   },
   {
     "id": "contrast-full",
@@ -1698,7 +1711,8 @@ const RECIPES = [
       }
     ],
     "prompt": "2::official art, year2024, year2025 ::,1.85::Artist:youngjoo kjy ::,1.35::Artist:zer0.zer0 ::,1.15::Artist:stu_dts ::,1.15::artist:ogipote ::,1.05::Artist:qiandaiyiyu ::,1.25::Artist:rella ::,1.05::Artist:atdan ::,1.25::Artist:wo_jiushi_kanbudong ::,0.65::Artist:ask_(askzy) ::,0.75::Artist:nixeu ::,-3::3D ::,-1.5::artist collaboration ::,1.35::rim lighting, deep shadows,volumetric lighting,high contrast, cinematic lighting ::,  {no text,realistic, 8k }, 1.63::photorealistic::, 20::best quality, absurdres, very aesthetic, detailed, masterpiece::, no text,",
-    "negative": ""
+    "negative": "",
+    "promptV5": "2:official art, year2024, year2025,1.85:Artist:youngjoo kjy,1.35:Artist:zer0.zer0,1.15:Artist:stu_dts,1.15:artist:ogipote,1.05:Artist:qiandaiyiyu,1.25:Artist:rella,1.05:Artist:atdan,1.25:Artist:wo_jiushi_kanbudong,0.65:Artist:ask_(askzy),0.75:Artist:nixeu,-3:3D,-1.5:artist collaboration,1.35:rim lighting, deep shadows,volumetric lighting,high contrast, cinematic lighting,  {no text,realistic, 8k }, 1.63:photorealistic, 20:best quality, absurdres, very aesthetic, detailed, masterpiece, no text,",
   },
   {
     "id": "gorgeous-tori",
@@ -1758,7 +1772,8 @@ const RECIPES = [
       }
     ],
     "prompt": "5::masterpiece, best quality ::,3.65::realistic, photorealistic ::,2::official art, year2024, year2025 ::,2.25::Artist:toriyama akira ::,1.65::Artist:youngjoo kjy ::,1.55::Artist:liduke ::,1.45::Artist:rella ::,1.35::Artist:yoneyama mai ::,1.25::Artist:ogipote ::,1.05::Artist:fuzichoco ::,1.05::Artist:atdan ::,0.85::Artist:sushispin ::,0.85::Artist:zer0.zer0 ::,0.75::Artist:kcccc ::,0.75::Artist:wo_jiushi_kanbudong ::,-3::3D ::,1.35::rim lighting, deep shadows,volumetric lighting,high contrast, cinematic lighting ::, no text,",
-    "negative": ""
+    "negative": "",
+    "promptV5": "5:best quality, amazing quality, very aesthetic,3.65:realistic, photorealistic,2:official art, year2024, year2025,2.25:Artist:toriyama akira,1.65:Artist:youngjoo kjy,1.55:Artist:liduke,1.45:Artist:rella,1.35:Artist:yoneyama mai,1.25:Artist:ogipote,1.05:Artist:fuzichoco,1.05:Artist:atdan,0.85:Artist:sushispin,0.85:Artist:zer0.zer0,0.75:Artist:kcccc,0.75:Artist:wo_jiushi_kanbudong,-3:3D,1.35:rim lighting, deep shadows,volumetric lighting,high contrast, cinematic lighting, no text,",
   },
   {
     "id": "gorgeous-rella",
@@ -1802,7 +1817,8 @@ const RECIPES = [
       }
     ],
     "prompt": "5::masterpiece, best quality ::,3.65::realistic, photorealistic ::,2::official art, year2024, year2025 ::,2.25::Artist:rella ::,1.75::Artist:yoneyama mai ::,1.75::Artist:fuzichoco ::,1.55::Artist:ogipote ::,0.85::Artist:sushispin ::,1.25::Artist:qiandaiyiyu ::,1.05::Artist:kcccc ::,0.75::Artist:wo_jiushi_kanbudong ::,-3::3D ::,1.35::rim lighting, deep shadows,volumetric lighting,high contrast, cinematic lighting ::, no text,",
-    "negative": ""
+    "negative": "",
+    "promptV5": "5:best quality, amazing quality, very aesthetic,3.65:realistic, photorealistic,2:official art, year2024, year2025,2.25:Artist:rella,1.75:Artist:yoneyama mai,1.75:Artist:fuzichoco,1.55:Artist:ogipote,0.85:Artist:sushispin,1.25:Artist:qiandaiyiyu,1.05:Artist:kcccc,0.75:Artist:wo_jiushi_kanbudong,-3:3D,1.35:rim lighting, deep shadows,volumetric lighting,high contrast, cinematic lighting, no text,",
   },
   {
     "id": "gorgeous-mix",
@@ -1866,7 +1882,8 @@ const RECIPES = [
       }
     ],
     "prompt": "5::masterpiece, best quality ::,3.65::realistic, photorealistic ::,2::official art, year2024, year2025 ::,1.75::artist:nardack ::,1.25::artist:rokita::,1.45::Artist:rella ::,1.85::Artist:fuzichoco ::,1.15::Artist:hiten_(hitenkei),Artist:atdan,Artist:yoneyama mai,Artist:ogipote ::,1.35::Artist:wo_jiushi_kanbudong ::,0.85::Artist:kcccc,Artist:zer0.zer0,Artist:houkisei,Artist:sushispin ::,-3::3D ::,1.35::high contrast, cinematic lighting ::, no text,",
-    "negative": ""
+    "negative": "",
+    "promptV5": "5:best quality, amazing quality, very aesthetic,3.65:realistic, photorealistic,2:official art, year2024, year2025,1.75:artist:nardack,1.25:artist:rokita,1.45:Artist:rella,1.85:Artist:fuzichoco,1.15:Artist:hiten_(hitenkei),Artist:atdan,Artist:yoneyama mai,Artist:ogipote,1.35:Artist:wo_jiushi_kanbudong,0.85:Artist:kcccc,Artist:zer0.zer0,Artist:houkisei,Artist:sushispin,-3:3D,1.35:high contrast, cinematic lighting, no text,",
   },
   {
     "id": "gorgeous-all",
@@ -1938,7 +1955,8 @@ const RECIPES = [
       }
     ],
     "prompt": "5::masterpiece, best quality ::,3.65::realistic, photorealistic ::,2::official art, year2024, year2025 ::,1.75::Artist:toriyama akira ::,1.55::artist:jessica_wijaya,Artist:hiten_(hitenkei),artist:torino_aqua ::,1.25::artist:hanozuku,Artist:fuzichoco ::,1.05::Artist:rella, Artist:atdan ::,0.75::Artist:kcccc,Artist:zer0.zer0,Artist:sushispin ::,0.55::Artist:yoneyama mai,Artist:ogipote,Artist:onono_imoko ::,0.35::Artist:wo_jiushi_kanbudong ::,-3::3D ::,1.35::high contrast, cinematic lighting ::, no text,",
-    "negative": ""
+    "negative": "",
+    "promptV5": "5:best quality, amazing quality, very aesthetic,3.65:realistic, photorealistic,2:official art, year2024, year2025,1.75:Artist:toriyama akira,1.55:artist:jessica_wijaya,Artist:hiten_(hitenkei),artist:torino_aqua,1.25:artist:hanozuku,Artist:fuzichoco,1.05:Artist:rella, Artist:atdan,0.75:Artist:kcccc,Artist:zer0.zer0,Artist:sushispin,0.55:Artist:yoneyama mai,Artist:ogipote,Artist:onono_imoko,0.35:Artist:wo_jiushi_kanbudong,-3:3D,1.35:high contrast, cinematic lighting, no text,",
   },
   {
     "id": "oily-skin",
@@ -1974,7 +1992,8 @@ const RECIPES = [
       }
     ],
     "prompt": "4::masterpiece, best quality ::, 2::official art, year2024 ::,\n\n1.35::Artist:houkisei ::,\n\n1.25::Artist:ohkurrva ::,\n\n1.25::Artist:machi_(machi0910) ::,\n\n1.25::Artist:kcccc ::,\n\n1.05::Artist:qiandaiyiyu ::,\n\n0.75::Artist:ndgd ::,\n\n2::oily shiny skin ::,\n\n-2::3D,2koma ::,no text,",
-    "negative": ""
+    "negative": "",
+    "promptV5": "4:best quality, amazing quality, very aesthetic, 2:official art, year2024,\n\n1.35:Artist:houkisei,\n\n1.25:Artist:ohkurrva,\n\n1.25:Artist:machi_(machi0910),\n\n1.25:Artist:kcccc,\n\n1.05:Artist:qiandaiyiyu,\n\n0.75:Artist:ndgd,\n\n2:oily shiny skin,\n\n-2:3D,2koma,no text,",
   },
   {
     "id": "cel-basic",
@@ -2014,7 +2033,8 @@ const RECIPES = [
       }
     ],
     "prompt": "5::masterpiece, best quality ::,2::official art ::,1.75::Artist:hiten_(hitenkei) ::,1.55::artist:cogecha,artist:aorkgk ::,1.35::Artist:ogipote ::,1.25::artist:rokita,Artist:toriyama akira ::,0.85::Artist:onono_imoko ::,2.25::high contrast,cel shading,vibrant colors ::, cinematic lighting,no text,",
-    "negative": ""
+    "negative": "",
+    "promptV5": "5:best quality, amazing quality, very aesthetic,2:official art,1.75:Artist:hiten_(hitenkei),1.55:artist:cogecha,artist:aorkgk,1.35:Artist:ogipote,1.25:artist:rokita,Artist:toriyama akira,0.85:Artist:onono_imoko,2.25:high contrast,cel shading,vibrant colors, cinematic lighting,no text,",
   },
   {
     "id": "cel-full",
@@ -2074,7 +2094,8 @@ const RECIPES = [
       }
     ],
     "prompt": "5::masterpiece, best quality ::,2::official art ::,1.85::Artist:toriyama akira ::,1.65::Artist:acyantree,artist:cogecha,artist:aorkgk ::,1.35::Artist:yoneyama mai,Artist:ogipote,artist:hanozuku ::,1.05::artist:jessica_wijaya,Artist:hiten_(hitenkei),Artist:rella ::,0.75::Artist:zer0.zer0,Artist:sushispin ::,2.25::high contrast,cel shading,vibrant colors ::, cinematic lighting,no text,",
-    "negative": ""
+    "negative": "",
+    "promptV5": "5:best quality, amazing quality, very aesthetic,2:official art,1.85:Artist:toriyama akira,1.65:Artist:acyantree,artist:cogecha,artist:aorkgk,1.35:Artist:yoneyama mai,Artist:ogipote,artist:hanozuku,1.05:artist:jessica_wijaya,Artist:hiten_(hitenkei),Artist:rella,0.75:Artist:zer0.zer0,Artist:sushispin,2.25:high contrast,cel shading,vibrant colors, cinematic lighting,no text,",
   },
   {
     "id": "ink-wuxia",
@@ -2094,7 +2115,8 @@ const RECIPES = [
       }
     ],
     "prompt": "masterpiece, ultra-detailed,\n\n2.0::ink_wash_painting ::,\n\n1.5::greyscale ::,\n\n1.5::spot color ::,\n\n1.75::Artist:xuedaixun(ink_wash_painting) ::,\n\n1.22::Artist:haban_(haban35)(ink_wash_painting) ::,\n\ninkblot,ink,ink (medium),\n\ndynamic brushstroke texture, intentional blank space,\n\nsoft ink bleeding effect, wuxia atmosphere, traditional shan shui composition,no text,",
-    "negative": "low quality,artist collaboration, cartoonish, modern clothing,\nphotorealistic details, vibrant colors,\ncrowded elements, English text, anime eyes,\nmechanical parts, perfect symmetry, oversaturated,text"
+    "negative": "low quality,artist collaboration, cartoonish, modern clothing,\nphotorealistic details, vibrant colors,\ncrowded elements, English text, anime eyes,\nmechanical parts, perfect symmetry, oversaturated,text",
+    "promptV5": "masterpiece, ultra-detailed,\n\n2.0:ink_wash_painting,\n\n1.5:greyscale,\n\n1.5:spot color,\n\n1.75:Artist:xuedaixun(ink_wash_painting),\n\n1.22:Artist:haban_(haban35)(ink_wash_painting),\n\ninkblot,ink,ink (medium),\n\ndynamic brushstroke texture, intentional blank space,\n\nsoft ink bleeding effect, wuxia atmosphere, traditional shan shui composition,no text,",
   },
   {
     "id": "chibi",
@@ -2110,7 +2132,8 @@ const RECIPES = [
       }
     ],
     "prompt": "2.12::chibi ::,\n1.78::Artist:xinzoruo(chibi) ::,\nkawaii,  small body proportions, round face, soft lighting, pastel colors,no text",
-    "negative": "artist collaboration,big head, realistic, photorealistic, deformed, asymmetric eyes, long limbs, mature features, sharp edges, dark shadows, complex background, horror elements, monochrome, blood,  low quality, extra limbs, bad anatomy, muscular, adult proportions, gloomy atmosphere"
+    "negative": "artist collaboration,big head, realistic, photorealistic, deformed, asymmetric eyes, long limbs, mature features, sharp edges, dark shadows, complex background, horror elements, monochrome, blood,  low quality, extra limbs, bad anatomy, muscular, adult proportions, gloomy atmosphere",
+    "promptV5": "2.12:chibi,\n1.78:Artist:xinzoruo(chibi),\nkawaii,  small body proportions, round face, soft lighting, pastel colors,no text",
   },
   {
     "id": "ukiyoe",
@@ -2130,7 +2153,8 @@ const RECIPES = [
       }
     ],
     "prompt": "2.0::Ukiyo-e ::,\n1.5::Japanese woodblock print ::,\n1.5::woodblock texture ::,\n1.5::bijin-ga (beauty painting) ::,\n1.5::Artist:Kitagawa Utamaro ::,\n0.7::Artist:tedain ::,\nTraditional Japanese art, flat colors, bold colors, strong outline, minimal shading, textured background,  intricate patterns, gold leaf accents, Edo period, muted colors, asymmetrical composition",
-    "negative": "low quality,artist collaboration, cartoonish, modern clothing,\nphotorealistic details, vibrant colors,\ncrowded elements, English text, anime eyes,\nmechanical parts, perfect symmetry, oversaturated,text"
+    "negative": "low quality,artist collaboration, cartoonish, modern clothing,\nphotorealistic details, vibrant colors,\ncrowded elements, English text, anime eyes,\nmechanical parts, perfect symmetry, oversaturated,text",
+    "promptV5": "2.0:Ukiyo-e,\n1.5:Japanese woodblock print,\n1.5:woodblock texture,\n1.5:bijin-ga (beauty painting),\n1.5:Artist:Kitagawa Utamaro,\n0.7:Artist:tedain,\nTraditional Japanese art, flat colors, bold colors, strong outline, minimal shading, textured background,  intricate patterns, gold leaf accents, Edo period, muted colors, asymmetrical composition",
   },
   {
     "id": "vangogh",
@@ -2170,7 +2194,8 @@ const RECIPES = [
       }
     ],
     "prompt": "4::masterpiece, best quality ::, 2::official art, year2024 ::,\n1.75::Artist:yoneyama_mai ::,\n0.85::Artist:rella ::,\n0.75::Artist:hiten_(hitenkei) ::,\n1.25::Artist:Vincent van Gogh ::,\n1.25::Artist:qiandaiyiyu ::,\n0.75::Artist:ruanjia ::,\n0.65::Artist:void_0 ::,\n-2::3D,2koma::,no text,",
-    "negative": "worst quality,low quality,artist collaboration, bad anatomy,extra fingers,extra legs, missing legs, missing fingers, mutation, text, watermark, low resolution"
+    "negative": "worst quality,low quality,artist collaboration, bad anatomy,extra fingers,extra legs, missing legs, missing fingers, mutation, text, watermark, low resolution",
+    "promptV5": "4:best quality, amazing quality, very aesthetic, 2:official art, year2024,\n1.75:Artist:yoneyama_mai,\n0.85:Artist:rella,\n0.75:Artist:hiten_(hitenkei),\n1.25:Artist:Vincent van Gogh,\n1.25:Artist:qiandaiyiyu,\n0.75:Artist:ruanjia,\n0.65:Artist:void_0,\n-2:3D,2koma,no text,",
   },
   {
     "id": "pixel",
@@ -2198,7 +2223,8 @@ const RECIPES = [
       }
     ],
     "prompt": "4::masterpiece, best quality ::, 4::pixel art,dithering ::, 1.95::artist:tedain(chibi) ::,  1.55::Artist:nanami_yuki_(yuki77mi) ​::, 1.55::artist:nobusawa_osamu(chibi) ::,  0.65::artist:houkisei(chibi) ::, no text",
-    "negative": ""
+    "negative": "",
+    "promptV5": "4:best quality, amazing quality, very aesthetic, 4:pixel art,dithering, 1.95:artist:tedain(chibi),  1.55:Artist:nanami_yuki_(yuki77mi) ​, 1.55:artist:nobusawa_osamu(chibi),  0.65:artist:houkisei(chibi), no text",
   },
   {
     "id": "zs-beauty-fresh",
@@ -2246,7 +2272,8 @@ const RECIPES = [
       }
     ],
     "prompt": "4::masterpiece, best quality ::, 2::official art, year2024, year2025 ::,2.25::Artist:youngjoo kjy ::,1.45::artist:nardack ::,1.25::Artist:rella ::,1.05::Artist:qiandaiyiyu ::,1.05::Artist:atdan ::,0.85::Artist:void_0 ::,0.65::Artist:stu_dts ::,0.75::Artist:wo_jiushi_kanbudong ::,0.75::Artist:nixeu ::,-3::3D ::,1.35::rim lighting, deep shadows,volumetric lighting,high contrast, cinematic lighting ::,no text,",
-    "negative": "worst quality,low quality,artist collaboration, bad anatomy,extra fingers,extra legs, missing legs, missing fingers, mutation, text, watermark, low resolution"
+    "negative": "worst quality,low quality,artist collaboration, bad anatomy,extra fingers,extra legs, missing legs, missing fingers, mutation, text, watermark, low resolution",
+    "promptV5": "4:best quality, amazing quality, very aesthetic, 2:official art, year2024, year2025,2.25:Artist:youngjoo kjy,1.45:artist:nardack,1.25:Artist:rella,1.05:Artist:qiandaiyiyu,1.05:Artist:atdan,0.85:Artist:void_0,0.65:Artist:stu_dts,0.75:Artist:wo_jiushi_kanbudong,0.75:Artist:nixeu,-3:3D,1.35:rim lighting, deep shadows,volumetric lighting,high contrast, cinematic lighting,no text,",
   },
   {
     "id": "zs-3d-texture",
@@ -2294,7 +2321,8 @@ const RECIPES = [
       }
     ],
     "prompt": "5::masterpiece, best quality ::, 3.65::3D, realistic, photorealistic ::,2.25::Artist:bm94199 ::,1.85::Artist:yueko (jiayue wu) ::,1.35::Artist:ruanjia ::,1.35::Artist:wo_jiushi_kanbudong ::,1.05::artist:seven_(sixplusone) ::,1.05::Artist:slash (slash-soft) ::,0.85::Artist:shal.e ::,0.75::Artist:nixeu ::,0.55::Artist:billyhhyb ::,-5::2D ::,-1::vivid::, year2025, cinematic , 0.9::lighting, volumetric lighting, no text, realistic, photo, real, artbook ::, 0.2::monochrome ::, 1.2::small eyes ::, 0.8::clean, normal ::,",
-    "negative": "worst quality,low quality,artist collaboration, bad anatomy,extra fingers,extra legs, missing legs, missing fingers, mutation, text, watermark, low resolution"
+    "negative": "worst quality,low quality,artist collaboration, bad anatomy,extra fingers,extra legs, missing legs, missing fingers, mutation, text, watermark, low resolution",
+    "promptV5": "5:best quality, amazing quality, very aesthetic, 3.65:3D, realistic, photorealistic,2.25:Artist:bm94199,1.85:Artist:yueko (jiayue wu),1.35:Artist:ruanjia,1.35:Artist:wo_jiushi_kanbudong,1.05:artist:seven_(sixplusone),1.05:Artist:slash (slash-soft),0.85:Artist:shal.e,0.75:Artist:nixeu,0.55:Artist:billyhhyb,-5:2D,-1:vivid, year2025, cinematic , 0.9:lighting, volumetric lighting, no text, realistic, photo, real, artbook, 0.2:monochrome, 1.2:small eyes, 0.8:clean, normal,",
   },
   {
     "id": "zs-3d-light",
@@ -2338,7 +2366,8 @@ const RECIPES = [
       }
     ],
     "prompt": "5::masterpiece, best quality ::, 3.65::3D, realistic, photorealistic ::,\n2.25::Artist:bm94199 ::,\n1.85::Artist:yueko (jiayue wu) ::,\n1.35::Artist:ruanjia ::,\n1.35::Artist:wo_jiushi_kanbudong ::,\n1.05::artist:seven_(sixplusone) ::,\n1.05::Artist:slash (slash-soft) ::,\n0.85::Artist:shal.e ::,\n0.75::Artist:nixeu ::,\n-5::2D ::, year2025,cinematic lighting,volumetric lighting, soft shadows,no text,",
-    "negative": "worst quality,low quality,artist collaboration, bad anatomy,extra fingers,extra legs, missing legs, missing fingers, mutation, text, watermark, low resolution"
+    "negative": "worst quality,low quality,artist collaboration, bad anatomy,extra fingers,extra legs, missing legs, missing fingers, mutation, text, watermark, low resolution",
+    "promptV5": "5:best quality, amazing quality, very aesthetic, 3.65:3D, realistic, photorealistic,\n2.25:Artist:bm94199,\n1.85:Artist:yueko (jiayue wu),\n1.35:Artist:ruanjia,\n1.35:Artist:wo_jiushi_kanbudong,\n1.05:artist:seven_(sixplusone),\n1.05:Artist:slash (slash-soft),\n0.85:Artist:shal.e,\n0.75:Artist:nixeu,\n-5:2D, year2025,cinematic lighting,volumetric lighting, soft shadows,no text,",
   },
   {
     "id": "zs-anime-fresh",
@@ -2382,7 +2411,8 @@ const RECIPES = [
       }
     ],
     "prompt": "4::masterpiece, best quality ::, 2::official art, year2024 ::,\n1.45::Artist:takase_akiko ::,\n1.05::Artist:houkisei ::,\n0.85::Artist:rella ::,\n0.75::Artist:hiten_(hitenkei) ::,\n0.75::Artist:qiandaiyiyu ::,\n0.75::Artist:vardan ::,\n0.75::Artist:wo_jiushi_kanbudong ::,\n0.55::Artist:john_hathway ::,\n-3::3D ::,\nno text,",
-    "negative": "worst quality,low quality,artist collaboration, bad anatomy,extra fingers,extra legs, missing legs, missing fingers, mutation, text, watermark, low resolution"
+    "negative": "worst quality,low quality,artist collaboration, bad anatomy,extra fingers,extra legs, missing legs, missing fingers, mutation, text, watermark, low resolution",
+    "promptV5": "4:best quality, amazing quality, very aesthetic, 2:official art, year2024,\n1.45:Artist:takase_akiko,\n1.05:Artist:houkisei,\n0.85:Artist:rella,\n0.75:Artist:hiten_(hitenkei),\n0.75:Artist:qiandaiyiyu,\n0.75:Artist:vardan,\n0.75:Artist:wo_jiushi_kanbudong,\n0.55:Artist:john_hathway,\n-3:3D,\nno text,",
   },
   {
     "id": "zs-anime-oily",
@@ -2418,7 +2448,8 @@ const RECIPES = [
       }
     ],
     "prompt": "4::masterpiece, best quality ::, 2::official art, year2024 ::,\n1.35::Artist:houkisei ::,\n1.25::Artist:ohkurrva ::,\n1.25::Artist:machi_(machi0910) ::,\n1.25::Artist:kcccc ::,\n1.05::Artist:qiandaiyiyu ::,\n0.75::Artist:ndgd ::,\n2::oily shiny skin ::,\n-2::3D,2koma ::,no text,",
-    "negative": "worst quality,low quality,artist collaboration, bad anatomy,extra fingers,extra legs, missing legs, missing fingers, mutation, text, watermark, low resolution"
+    "negative": "worst quality,low quality,artist collaboration, bad anatomy,extra fingers,extra legs, missing legs, missing fingers, mutation, text, watermark, low resolution",
+    "promptV5": "4:best quality, amazing quality, very aesthetic, 2:official art, year2024,\n1.35:Artist:houkisei,\n1.25:Artist:ohkurrva,\n1.25:Artist:machi_(machi0910),\n1.25:Artist:kcccc,\n1.05:Artist:qiandaiyiyu,\n0.75:Artist:ndgd,\n2:oily shiny skin,\n-2:3D,2koma,no text,",
   },
   {
     "id": "zs-3d-cloth",
@@ -2454,7 +2485,8 @@ const RECIPES = [
       }
     ],
     "prompt": "5::masterpiece, best quality ::, 3.65::3D, realistic, photorealistic ::,1.75::Artist:bm94199 ::,1.35::Artist:ruanjia ::,1.05::Artist:wo_jiushi_kanbudong ::,1.05::artist:seven_(sixplusone) ::,0.85::Artist:shal.e ::,0.75::Artist:nixeu ::,-5::2D ::, year2025,cinematic lighting,volumetric lighting, soft shadows,no text,",
-    "negative": "worst quality,low quality,artist collaboration, bad anatomy,extra fingers,extra legs, missing legs, missing fingers, mutation, text, watermark, low resolution"
+    "negative": "worst quality,low quality,artist collaboration, bad anatomy,extra fingers,extra legs, missing legs, missing fingers, mutation, text, watermark, low resolution",
+    "promptV5": "5:best quality, amazing quality, very aesthetic, 3.65:3D, realistic, photorealistic,1.75:Artist:bm94199,1.35:Artist:ruanjia,1.05:Artist:wo_jiushi_kanbudong,1.05:artist:seven_(sixplusone),0.85:Artist:shal.e,0.75:Artist:nixeu,-5:2D, year2025,cinematic lighting,volumetric lighting, soft shadows,no text,",
   },
   {
     "id": "zs-3d-comic",
@@ -2490,7 +2522,8 @@ const RECIPES = [
       }
     ],
     "prompt": "5::masterpiece, best quality ::, 3.65::3D, realistic, photorealistic ::,\n1.75::Artist:ruanjia ::,\n1.15::Artist:tangerine_(dudu) ::,\n1.05::artist:seven_(sixplusone) ::, \n0.85::Artist:Michelangelo ::,\n0.85::Artist:shal.e ::,\n1.05::Artist:nixeu ::,\n-5::2D ::, \nyear2025,cinematic lighting,volumetric lighting, soft shadows,no text,",
-    "negative": "worst quality,low quality,artist collaboration, bad anatomy,extra fingers,extra legs, missing legs, missing fingers, mutation, text, watermark, low resolution"
+    "negative": "worst quality,low quality,artist collaboration, bad anatomy,extra fingers,extra legs, missing legs, missing fingers, mutation, text, watermark, low resolution",
+    "promptV5": "5:best quality, amazing quality, very aesthetic, 3.65:3D, realistic, photorealistic,\n1.75:Artist:ruanjia,\n1.15:Artist:tangerine_(dudu),\n1.05:artist:seven_(sixplusone), \n0.85:Artist:Michelangelo,\n0.85:Artist:shal.e,\n1.05:Artist:nixeu,\n-5:2D, \nyear2025,cinematic lighting,volumetric lighting, soft shadows,no text,",
   },
   {
     "id": "zs-3d-bright",
@@ -2530,7 +2563,8 @@ const RECIPES = [
       }
     ],
     "prompt": "4::masterpiece, best quality ::, 2::official art, year2024 ::,\n1.75::Artist:yoneyama_mai ::,\n0.85::Artist:rella ::,\n0.75::Artist:hiten_(hitenkei) ::,\n1.25::Artist:Vincent van Gogh ::,\n1.25::Artist:qiandaiyiyu ::,\n0.75::Artist:ruanjia ::,\n0.65::Artist:void_0 ::,\n-2::3D,2koma::,no text,",
-    "negative": "worst quality,low quality,artist collaboration, bad anatomy,extra fingers,extra legs, missing legs, missing fingers, mutation, text, watermark, low resolution"
+    "negative": "worst quality,low quality,artist collaboration, bad anatomy,extra fingers,extra legs, missing legs, missing fingers, mutation, text, watermark, low resolution",
+    "promptV5": "4:best quality, amazing quality, very aesthetic, 2:official art, year2024,\n1.75:Artist:yoneyama_mai,\n0.85:Artist:rella,\n0.75:Artist:hiten_(hitenkei),\n1.25:Artist:Vincent van Gogh,\n1.25:Artist:qiandaiyiyu,\n0.75:Artist:ruanjia,\n0.65:Artist:void_0,\n-2:3D,2koma,no text,",
   },
   {
     "id": "zs-god-vangogh",
@@ -2570,7 +2604,8 @@ const RECIPES = [
       }
     ],
     "prompt": "4::masterpiece, best quality ::, 2::official art, year2024 ::,\n1.55::Artist:hiten_(hitenkei) ::,\n1.35::Artist:rella ::,\n1.35::Artist:Vincent van Gogh ::,\n1.25::Artist:qiandaiyiyu ::,\n1.25::Artist:void_0 ::,\n0.85::Artist:jonpei ::,\n0.75::Artist:as109 ::,\nno text,",
-    "negative": "worst quality,low quality,artist collaboration, bad anatomy,extra fingers,extra legs, missing legs, missing fingers, mutation, text, watermark, low resolution"
+    "negative": "worst quality,low quality,artist collaboration, bad anatomy,extra fingers,extra legs, missing legs, missing fingers, mutation, text, watermark, low resolution",
+    "promptV5": "4:best quality, amazing quality, very aesthetic, 2:official art, year2024,\n1.55:Artist:hiten_(hitenkei),\n1.35:Artist:rella,\n1.35:Artist:Vincent van Gogh,\n1.25:Artist:qiandaiyiyu,\n1.25:Artist:void_0,\n0.85:Artist:jonpei,\n0.75:Artist:as109,\nno text,",
   },
   {
     "id": "zs-pixel-chibi",
@@ -2598,7 +2633,8 @@ const RECIPES = [
       }
     ],
     "prompt": "4::masterpiece, best quality ::, 4::pixel art,dithering,chibi ::, 1.95::artist:tedain ::,  1.55::Artist:nanami_yuki_(yuki77mi) ::, 1.55::artist:nobusawa_osamu ::,  0.65::artist:houkisei ::, -2::3D, realistic ::,  no text",
-    "negative": "worst quality,low quality,artist collaboration, bad anatomy,extra fingers,extra legs, missing legs, missing fingers, mutation, text, watermark, low resolution"
+    "negative": "worst quality,low quality,artist collaboration, bad anatomy,extra fingers,extra legs, missing legs, missing fingers, mutation, text, watermark, low resolution",
+    "promptV5": "4:best quality, amazing quality, very aesthetic, 4:pixel art,dithering,chibi, 1.95:artist:tedain,  1.55:Artist:nanami_yuki_(yuki77mi), 1.55:artist:nobusawa_osamu,  0.65:artist:houkisei, -2:3D, realistic,  no text",
   },
   {
     "id": "zs-pixel-ero",
@@ -2634,7 +2670,8 @@ const RECIPES = [
       }
     ],
     "prompt": "4::masterpiece, best quality ::, 4::pixel art,dithering ::, 1.95::artist:tedain ::,  1.55::Artist:nanami_yuki_(yuki77mi) ::, 1.55::artist:nobusawa_osamu ::,  0.65::artist:houkisei ::,0.45::artist:blue_gk ::,0.45::artist:kcccc ::, -2::3D, realistic ::,  no text",
-    "negative": "worst quality,low quality,artist collaboration, bad anatomy,extra fingers,extra legs, missing legs, missing fingers, mutation, text, watermark, low resolution"
+    "negative": "worst quality,low quality,artist collaboration, bad anatomy,extra fingers,extra legs, missing legs, missing fingers, mutation, text, watermark, low resolution",
+    "promptV5": "4:best quality, amazing quality, very aesthetic, 4:pixel art,dithering, 1.95:artist:tedain,  1.55:Artist:nanami_yuki_(yuki77mi), 1.55:artist:nobusawa_osamu,  0.65:artist:houkisei,0.45:artist:blue_gk,0.45:artist:kcccc, -2:3D, realistic,  no text",
   },
   {
     "id": "zs-3d-blush",
@@ -2670,7 +2707,8 @@ const RECIPES = [
       }
     ],
     "prompt": "5::masterpiece, best quality ::, 3.65::3D, realistic, photorealistic ::, 1.75::Artist:jagercoke ::,1.55::Artist:tangerine_(dudu) ::, 1.15::Artist:nixeu ::, 0.65::Artist:naohiro_ito ::,1.25::Artist:bm94199 ::,1.05::artist:seven_(sixplusone) ::,-5::2D ::, year2025,cinematic lighting,volumetric lighting, soft shadows,no text,",
-    "negative": "worst quality,low quality,artist collaboration, bad anatomy,extra fingers,extra legs, missing legs, missing fingers, mutation, text, watermark, low resolution"
+    "negative": "worst quality,low quality,artist collaboration, bad anatomy,extra fingers,extra legs, missing legs, missing fingers, mutation, text, watermark, low resolution",
+    "promptV5": "5:best quality, amazing quality, very aesthetic, 3.65:3D, realistic, photorealistic, 1.75:Artist:jagercoke,1.55:Artist:tangerine_(dudu), 1.15:Artist:nixeu, 0.65:Artist:naohiro_ito,1.25:Artist:bm94199,1.05:artist:seven_(sixplusone),-5:2D, year2025,cinematic lighting,volumetric lighting, soft shadows,no text,",
   },
   {
     "id": "zs-anime-warm",
@@ -2694,7 +2732,8 @@ const RECIPES = [
       }
     ],
     "prompt": "4::masterpiece, best quality ::, 2::official art, year2025 ::, 1.55::artist:nobusawa_osamu ::, 1.55::artist:tedain ::, 0.65::artist:houkisei ::, -2::3D, chibi,realistic ::, no text",
-    "negative": "worst quality,low quality,artist collaboration, bad anatomy,extra fingers,extra legs, missing legs, missing fingers, mutation, text, watermark, low resolution"
+    "negative": "worst quality,low quality,artist collaboration, bad anatomy,extra fingers,extra legs, missing legs, missing fingers, mutation, text, watermark, low resolution",
+    "promptV5": "4:best quality, amazing quality, very aesthetic, 2:official art, year2025, 1.55:artist:nobusawa_osamu, 1.55:artist:tedain, 0.65:artist:houkisei, -2:3D, chibi,realistic, no text",
   },
   {
     "id": "zs-ukiyoe",
@@ -2714,7 +2753,8 @@ const RECIPES = [
       }
     ],
     "prompt": "2.0::Ukiyo-e ::,\n1.5::Japanese woodblock print ::,\n1.5::woodblock texture ::,\n1.5::bijin-ga (beauty painting) ::,\n1.5::Artist:Kitagawa Utamaro ::,\n0.7::Artist:tedain ::,\nTraditional Japanese art, flat colors, bold colors, strong outline, minimal shading, textured background,  intricate patterns, gold leaf accents, Edo period, muted colors, asymmetrical composition",
-    "negative": "low quality, cartoonish, modern clothing,\nphotorealistic details, vibrant colors,\ncrowded elements, English text, anime eyes,\nmechanical parts, perfect symmetry, oversaturated"
+    "negative": "low quality, cartoonish, modern clothing,\nphotorealistic details, vibrant colors,\ncrowded elements, English text, anime eyes,\nmechanical parts, perfect symmetry, oversaturated",
+    "promptV5": "2.0:Ukiyo-e,\n1.5:Japanese woodblock print,\n1.5:woodblock texture,\n1.5:bijin-ga (beauty painting),\n1.5:Artist:Kitagawa Utamaro,\n0.7:Artist:tedain,\nTraditional Japanese art, flat colors, bold colors, strong outline, minimal shading, textured background,  intricate patterns, gold leaf accents, Edo period, muted colors, asymmetrical composition",
   },
   {
     "id": "zs-ink-wuxia",
@@ -2742,7 +2782,8 @@ const RECIPES = [
       }
     ],
     "prompt": "masterpiece, ultra-detailed, \n2.0::ink_wash_painting ::,\n1.5::greyscale ::,\n1.5::spot color ::,\n1.75::Artist:xuedaixun(ink_wash_painting) ::,\n1.22::Artist:haban_(haban35)(ink_wash_painting) ::,\n0.7::Artist:jagercoke ::,\n0.7::Artist:kcccc ::,\ninkblot,ink,ink (medium),\ndynamic brushstroke texture, intentional blank space,\nsoft ink bleeding effect, wuxia atmosphere, traditional shan shui composition,no text",
-    "negative": "low quality, cartoonish, modern clothing,\nphotorealistic details, vibrant colors,\ncrowded elements, English text, anime eyes,\nmechanical parts, perfect symmetry, oversaturated,text"
+    "negative": "low quality, cartoonish, modern clothing,\nphotorealistic details, vibrant colors,\ncrowded elements, English text, anime eyes,\nmechanical parts, perfect symmetry, oversaturated,text",
+    "promptV5": "masterpiece, ultra-detailed, \n2.0:ink_wash_painting,\n1.5:greyscale,\n1.5:spot color,\n1.75:Artist:xuedaixun(ink_wash_painting),\n1.22:Artist:haban_(haban35)(ink_wash_painting),\n0.7:Artist:jagercoke,\n0.7:Artist:kcccc,\ninkblot,ink,ink (medium),\ndynamic brushstroke texture, intentional blank space,\nsoft ink bleeding effect, wuxia atmosphere, traditional shan shui composition,no text",
   },
   {
     "id": "zs-chibi",
@@ -2758,7 +2799,8 @@ const RECIPES = [
       }
     ],
     "prompt": "2.12::chibi ::,\n1.78::Artist:xinzoruo(chibi) ::,\nkawaii,  small body proportions, round face, soft lighting, pastel colors,no text",
-    "negative": "big head, realistic, photorealistic, deformed, asymmetric eyes, long limbs, mature features, sharp edges, dark shadows, complex background, horror elements, monochrome, blood,  low quality, extra limbs, bad anatomy, muscular, adult proportions, gloomy atmosphere"
+    "negative": "big head, realistic, photorealistic, deformed, asymmetric eyes, long limbs, mature features, sharp edges, dark shadows, complex background, horror elements, monochrome, blood,  low quality, extra limbs, bad anatomy, muscular, adult proportions, gloomy atmosphere",
+    "promptV5": "2.12:chibi,\n1.78:Artist:xinzoruo(chibi),\nkawaii,  small body proportions, round face, soft lighting, pastel colors,no text",
   },
   {
     "id": "zs-3d-portrait",
@@ -2790,7 +2832,8 @@ const RECIPES = [
       }
     ],
     "prompt": "best quality, masterpiece, realistic,\n2.00::3D ::,\n1.20::Artist:jagercoke ::,\n1.40::Artist:yinse_qi_ji ::,\n1.50::Artist:nixeu ::,\n0.50::Artist:ria_(baka-neearts) ::,\n1.40::artist：seven_(sixplusone) ::,\nvery aesthetic, masterpiece, no text,photorealistic, hyperrealistic, realistic skin texture, skin pores,\nvolumetric lighting, soft shadows,\ndetailed eyes with reflections, eyelash details,\n8k,sharp focus, depth of field",
-    "negative": "worst quality,low quality,artist collaboration, bad anatomy,extra fingers,extra legs, missing legs, missing fingers, mutation, text, watermark, low resolution"
+    "negative": "worst quality,low quality,artist collaboration, bad anatomy,extra fingers,extra legs, missing legs, missing fingers, mutation, text, watermark, low resolution",
+    "promptV5": "best quality, masterpiece, realistic,\n2.00:3D,\n1.20:Artist:jagercoke,\n1.40:Artist:yinse_qi_ji,\n1.50:Artist:nixeu,\n0.50:Artist:ria_(baka-neearts),\n1.40:artist：seven_(sixplusone),\nvery aesthetic, masterpiece, no text,photorealistic, hyperrealistic, realistic skin texture, skin pores,\nvolumetric lighting, soft shadows,\ndetailed eyes with reflections, eyelash details,\n8k,sharp focus, depth of field",
   },
   {
     "id": "zs2-dslr-3d",
@@ -2834,7 +2877,8 @@ const RECIPES = [
       }
     ],
     "prompt": "5::masterpiece, best quality ::, 3.65::realistic, photorealistic ::, 1.15::love and deepspace ::, 2.25::Artist:bm94199 ::, 1.75::Artist:wo_jiushi_kanbudong ::, 1.35::Artist:ruanjia ::, 1.05::artist:seven_(sixplusone),Artist:slash (slash-soft) ::, 0.85::Artist:shal.e ::, 0.75::Artist:nixeu,qinshi_mingyue,douluo_dalu ::, 0.55::Artist:billyhhyb ::, -5::2D ::, 1.5::3D ::, cinematic, artistic, DSLR photo, 8k, sharp focus, extremely detailed,{{{cinematic lighting}}}, beautiful color grading, golden hour lighting, lens flare, depth of field,{muted color palette},no text,",
-    "negative": "2::artist collaboration::,low quality, worst quality, bad quality, lowres, blurry, {{floating particles}},noise, noisy, jpeg artifacts, compression artifacts, scan artifacts, error, glitch, damaged, chromatic aberration, artifacts, censored, 2::text ::, letters, title, language text, watermark, signature, username, artist name, bad anatomy, anatomical error, broken anatomy, bad proportions, deformed, disfigured, malformed, poorly drawn face, ugly face, bad face drawing, poorly drawn hands, bad hand drawing, ugly hands, poor hand details, extra fingers, missing fingers, fused fingers, incorrect number of fingers, extra limbs, missing limbs, disconnected limbs, fused body parts, extra toes, missing toes, incorrect number of toes, sketch, line art, unfinished, messy, ugly, bad art, artistic error, abstract,\n"
+    "negative": "2::artist collaboration::,low quality, worst quality, bad quality, lowres, blurry, {{floating particles}},noise, noisy, jpeg artifacts, compression artifacts, scan artifacts, error, glitch, damaged, chromatic aberration, artifacts, censored, 2::text ::, letters, title, language text, watermark, signature, username, artist name, bad anatomy, anatomical error, broken anatomy, bad proportions, deformed, disfigured, malformed, poorly drawn face, ugly face, bad face drawing, poorly drawn hands, bad hand drawing, ugly hands, poor hand details, extra fingers, missing fingers, fused fingers, incorrect number of fingers, extra limbs, missing limbs, disconnected limbs, fused body parts, extra toes, missing toes, incorrect number of toes, sketch, line art, unfinished, messy, ugly, bad art, artistic error, abstract,\n",
+    "promptV5": "5:best quality, amazing quality, very aesthetic, 3.65:realistic, photorealistic, 1.15:love and deepspace, 2.25:Artist:bm94199, 1.75:Artist:wo_jiushi_kanbudong, 1.35:Artist:ruanjia, 1.05:artist:seven_(sixplusone),Artist:slash (slash-soft), 0.85:Artist:shal.e, 0.75:Artist:nixeu,qinshi_mingyue,douluo_dalu, 0.55:Artist:billyhhyb, -5:2D, 1.5:3D, cinematic, artistic, DSLR photo, 8k, sharp focus, extremely detailed,{{{cinematic lighting}}}, beautiful color grading, golden hour lighting, lens flare, depth of field,{muted color palette},no text,",
   },
   {
     "id": "zs2-cel",
@@ -2886,7 +2930,8 @@ const RECIPES = [
       }
     ],
     "prompt": "5::masterpiece, best quality ::,2::official art ::,\n1.75::artist:drawdream1025 ::,\n1.55::artist:haneru,artist:huwari_(dnwls3010) ::,\n1.35::Artist:cogecha,artist:mocha_(cotton),artist:sushispin ::,\n1.25::artist:neko_(yanshoujie),artist:hjl,artist:arsenixc,artist:tedain ::,\n2.25::high contrast,cel shading,vibrant colors ::, cinematic lighting,no text,",
-    "negative": "2::artist collaboration::,low quality, worst quality, bad quality, lowres, blurry, {{floating particles}},noise, noisy, jpeg artifacts, compression artifacts, scan artifacts, error, glitch, damaged, chromatic aberration, artifacts, censored, 2::text ::, letters, title, language text, watermark, signature, username, artist name, bad anatomy, anatomical error, broken anatomy, bad proportions, deformed, disfigured, malformed, poorly drawn face, ugly face, bad face drawing, poorly drawn hands, bad hand drawing, ugly hands, poor hand details, extra fingers, missing fingers, fused fingers, incorrect number of fingers, extra limbs, missing limbs, disconnected limbs, fused body parts, extra toes, missing toes, incorrect number of toes, sketch, line art, unfinished, messy, ugly, bad art, artistic error, abstract,\n"
+    "negative": "2::artist collaboration::,low quality, worst quality, bad quality, lowres, blurry, {{floating particles}},noise, noisy, jpeg artifacts, compression artifacts, scan artifacts, error, glitch, damaged, chromatic aberration, artifacts, censored, 2::text ::, letters, title, language text, watermark, signature, username, artist name, bad anatomy, anatomical error, broken anatomy, bad proportions, deformed, disfigured, malformed, poorly drawn face, ugly face, bad face drawing, poorly drawn hands, bad hand drawing, ugly hands, poor hand details, extra fingers, missing fingers, fused fingers, incorrect number of fingers, extra limbs, missing limbs, disconnected limbs, fused body parts, extra toes, missing toes, incorrect number of toes, sketch, line art, unfinished, messy, ugly, bad art, artistic error, abstract,\n",
+    "promptV5": "5:best quality, amazing quality, very aesthetic,2:official art,\n1.75:artist:drawdream1025,\n1.55:artist:haneru,artist:huwari_(dnwls3010),\n1.35:Artist:cogecha,artist:mocha_(cotton),artist:sushispin,\n1.25:artist:neko_(yanshoujie),artist:hjl,artist:arsenixc,artist:tedain,\n2.25:high contrast,cel shading,vibrant colors, cinematic lighting,no text,",
   },
   {
     "id": "zs2-official",
@@ -2962,7 +3007,8 @@ const RECIPES = [
       }
     ],
     "prompt": "5::masterpiece, best quality ::,2::official art, year2024, year2025 ::,\n1.55::Artist:vardan,artist:torino_aqua ::,\n1.25::artist:haneru,artist:mocha_(cotton),artist:neko_(yanshoujie),artist:fuzichoco ::,\n1.05::artist:toriyama akira,artist:tedain,artist:arsenixc,artist:jessica_wijaya ::,\n0.85::Artist:rella,Artist:qiandaiyiyu,Artist:murata_yuusuke ::,\n0.65::artist:sushispin,artist:ogipote,artist:yoneyama mai ::,\n1.35::rim lighting, deep shadows,volumetric lighting,high contrast, cinematic lighting ::, no text,",
-    "negative": "2::artist collaboration::,low quality, worst quality, bad quality, lowres, blurry, {{floating particles}},noise, noisy, jpeg artifacts, compression artifacts, scan artifacts, error, glitch, damaged, chromatic aberration, artifacts, censored, 2::text ::, letters, title, language text, watermark, signature, username, artist name, bad anatomy, anatomical error, broken anatomy, bad proportions, deformed, disfigured, malformed, poorly drawn face, ugly face, bad face drawing, poorly drawn hands, bad hand drawing, ugly hands, poor hand details, extra fingers, missing fingers, fused fingers, incorrect number of fingers, extra limbs, missing limbs, disconnected limbs, fused body parts, extra toes, missing toes, incorrect number of toes, sketch, line art, unfinished, messy, ugly, bad art, artistic error, abstract,\n"
+    "negative": "2::artist collaboration::,low quality, worst quality, bad quality, lowres, blurry, {{floating particles}},noise, noisy, jpeg artifacts, compression artifacts, scan artifacts, error, glitch, damaged, chromatic aberration, artifacts, censored, 2::text ::, letters, title, language text, watermark, signature, username, artist name, bad anatomy, anatomical error, broken anatomy, bad proportions, deformed, disfigured, malformed, poorly drawn face, ugly face, bad face drawing, poorly drawn hands, bad hand drawing, ugly hands, poor hand details, extra fingers, missing fingers, fused fingers, incorrect number of fingers, extra limbs, missing limbs, disconnected limbs, fused body parts, extra toes, missing toes, incorrect number of toes, sketch, line art, unfinished, messy, ugly, bad art, artistic error, abstract,\n",
+    "promptV5": "5:best quality, amazing quality, very aesthetic,2:official art, year2024, year2025,\n1.55:Artist:vardan,artist:torino_aqua,\n1.25:artist:haneru,artist:mocha_(cotton),artist:neko_(yanshoujie),artist:fuzichoco,\n1.05:artist:toriyama akira,artist:tedain,artist:arsenixc,artist:jessica_wijaya,\n0.85:Artist:rella,Artist:qiandaiyiyu,Artist:murata_yuusuke,\n0.65:artist:sushispin,artist:ogipote,artist:yoneyama mai,\n1.35:rim lighting, deep shadows,volumetric lighting,high contrast, cinematic lighting, no text,",
   }
 ]
 

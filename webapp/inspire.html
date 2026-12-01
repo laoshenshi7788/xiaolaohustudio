@@ -252,9 +252,10 @@ function card(r) {
   for (const ch of r.id || r.name || '') hash = (hash * 31 + ch.charCodeAt(0)) % 360;
 
   const label = modelLabel(r.model);
+  const badgeText = r.promptV5 ? 'V4.5 ⇄ V5' : label;
   el.innerHTML = `
     <span class="art" style="--h:${hash}">
-      ${label ? `<span class="model">${esc(label)}</span>` : ''}
+      ${label ? `<span class="model" title="自带 V4.5 与 V5 两套提示词，按当前出图模型自动切换">${esc(badgeText)}</span>` : ''}
       <span class="apply">套用到出图台</span>
     </span>
     <span class="body">
@@ -264,7 +265,11 @@ function card(r) {
     </span>
   `;
 
-  // 网页版没有本地 cover-*.png 封面文件，统一用 .art 的纯渐变占位（颜色由 --h 决定）
+  // 有 webp 封面就用实拍图，没有再回退到 .art 的纯渐变占位（颜色由 --h 决定）
+  const cover = `./images/cover-${encodeURIComponent(r.id)}.webp`;
+  const probe = new Image();
+  probe.onload = () => el.querySelector('.art').style.setProperty('--cover', `url("${cover}")`);
+  probe.src = cover;
 
   el.onclick = () => applyRecipe(r);
   return el;
@@ -286,7 +291,7 @@ function renderGrid() {
 /* ---------------- 套用 ---------------- */
 
 function applyRecipe(r) {
-  const recipe = { id: r.id, name: r.name, prompt: r.prompt, negative: r.negative };
+  const recipe = { id: r.id, name: r.name, prompt: r.prompt, promptV5: r.promptV5 || '', negative: r.negative, model: r.model };
   if (EMBEDDED && window.parent !== window) {
     window.parent.postMessage({ type: 'nai-apply-recipe', recipe }, location.origin);
     toast(`已套用「${r.name}」`);

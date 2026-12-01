@@ -195,7 +195,7 @@
     return {
       categories: L.RECIPE_CATEGORIES,
       total: list.length,
-      items: list.map((r) => Object.assign(recipeBrief(r), { prompt: r.prompt, negative: r.negative }))
+      items: list.map((r) => Object.assign(recipeBrief(r), { prompt: r.prompt, promptV5: r.promptV5 || '', model: r.model, negative: r.negative }))
     };
   });
 
@@ -205,9 +205,12 @@
     const rec = L.RECIPES.find((r) => r.id === id) || L.RECIPES.find((r) => r.name === id) || null;
     if (!rec) throw new Error('配方不存在');
     const subject = String(qs(init).get('subject') || '').trim();
-    const base = String(rec.prompt || '').replace(/[,\s]+$/, '');
+    const isV5 = /nai-diffusion-5/.test(String(rec.model || ''));
+    const baseRaw = (isV5 && rec.promptV5) ? rec.promptV5 : (rec.prompt || '');
+    const base = String(baseRaw).replace(/[,\s]+$/, '');
     return Object.assign({ recipe: rec }, {
       prompt: subject ? `${base}, ${subject}` : base,
+      promptV5: rec.promptV5 || '',
       negative: rec.negative || DEFAULT_NEGATIVE_FALLBACK
     });
   });
