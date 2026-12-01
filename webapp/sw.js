@@ -71,10 +71,11 @@ self.addEventListener('fetch', (event) => {
     const name = decodeURIComponent(url.pathname.slice('/images/'.length));
     event.respondWith(
       idbGet(name)
-        .then((rec) => {
-          if (!rec || !rec.blob) {
-            return new Response('图片不存在（可能已删除，或IndexedDB被清空）', { status: 404 });
-          }
+        .then(async (rec) => {
+          // IndexedDB 里只有「生成的图」。静态资源（灵感画廊的 cover-*.webp、
+          // logo、manifest 等）同样走 /images/ 前缀，必须回源到静态服务器，
+          // 否则会被这里误判成 404，画廊只剩渐变色块。
+          if (!rec || !rec.blob) return fetch(event.request);
           return new Response(rec.blob, {
             headers: { 'Content-Type': rec.blob.type || 'image/png', 'Cache-Control': 'no-store' }
           });

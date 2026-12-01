@@ -187,12 +187,21 @@
     </section>
 
     <section class="block">
-      <div class="block-head"><h2>参数</h2></div>
+      <div class="block-head">
+        <h2>参数</h2>
+        <span class="adv-badge" id="backendParamBadge">NovelAI 官方</span>
+      </div>
+      <p class="micro" id="backendParamHint">NovelAI 官网同款参数：V4.5 / V5 模型、采样器、噪声调度、参考图 / 图生图 / 角色都可用。</p>
 
       <div class="param-grid">
-        <label class="field">
+        <label class="field" id="fModel">
           <span class="field-label">模型</span>
           <select id="model"></select>
+        </label>
+
+        <label class="field" id="fModelText" hidden>
+          <span class="field-label">模型 / checkpoint <em>可留空</em></span>
+          <input id="modelText" type="text" placeholder="留空 = 用后端配置里的模型" />
         </label>
 
         <label class="field">
@@ -213,13 +222,13 @@
           </select>
         </label>
 
-        <label class="field">
+        <label class="field" id="fSeed">
           <span class="field-label">种子 <em>空=随机</em></span>
           <input id="seed" type="number" min="0" max="4294967295" placeholder="随机" />
         </label>
       </div>
 
-      <div class="slider-row">
+      <div class="slider-row" id="fStepsCfg">
         <label>
           <span>步数 <b id="stepsVal">28</b></span>
           <input id="steps" type="range" min="10" max="50" value="28" />
@@ -230,22 +239,25 @@
         </label>
       </div>
 
-      <details class="fold">
+      <details class="fold" id="advFold">
         <summary><span>高级</span><em id="advSummary">k_euler_ancestral · 质量词开</em></summary>
         <div class="fold-body">
-          <label class="field">
+          <label class="field" id="fSampler">
             <span class="field-label">采样器</span>
-            <select id="sampler">
-              <option value="k_euler_ancestral">Euler Ancestral</option>
-              <option value="k_euler">Euler</option>
-              <option value="k_dpmpp_2m">DPM++ 2M</option>
-              <option value="k_dpmpp_2s_ancestral">DPM++ 2S Ancestral</option>
-              <option value="k_dpmpp_sde">DPM++ SDE</option>
-              <option value="ddim_v3">DDIM v3</option>
+            <select id="sampler"></select>
+          </label>
+          <label class="field" id="fScheduler" hidden>
+            <span class="field-label">调度器 scheduler</span>
+            <select id="scheduler">
+              <option value="normal">normal</option>
+              <option value="karras">karras</option>
+              <option value="exponential">exponential</option>
+              <option value="simple">simple</option>
+              <option value="ddim_uniform">ddim_uniform</option>
             </select>
           </label>
-          <label class="field">
-            <span class="field-label">噪声调度</span>
+          <label class="field" id="fNoise">
+            <span class="field-label">噪声调度（NovelAI）</span>
             <select id="noiseSchedule">
               <option value="karras">karras</option>
               <option value="exponential">exponential</option>
@@ -253,20 +265,20 @@
               <option value="native">native</option>
             </select>
           </label>
-          <label class="check">
+          <label class="check" id="fQuality">
             <input id="qualityToggle" type="checkbox" checked />
-            <span>自动追加质量词（Quality Tags）</span>
+            <span>自动追加质量词（NovelAI Quality Tags）</span>
           </label>
-          <label class="check">
+          <label class="check" id="fUc">
             <input id="ucPresetHeavy" type="checkbox" checked />
-            <span>负面预设用 Heavy</span>
+            <span>负面预设用 Heavy（NovelAI）</span>
           </label>
         </div>
       </details>
     </section>
 
-    <!-- ============ 高级输入：官网同款模块 ============ -->
-    <section class="block block-adv">
+    <!-- ============ 高级输入：官网同款模块（仅 NovelAI 支持） ============ -->
+    <section class="block block-adv" id="advInputBlock">
       <div class="block-head">
         <h2>高级输入</h2>
         <span class="adv-badge">官网同款</span>
@@ -410,21 +422,14 @@
           <div class="key-status" id="backendStatus"></div>
         </div>
         <p class="micro">
-          切换只影响之后新建的出图任务；NovelAI 的 API Key 与上方共用。
+          每个后端的 Key 和地址都在上方按后端分别填写；切换会立即生效，只影响之后新建的出图任务。Key 只存本机浏览器 localStorage，不上传任何数据。
           完整接口清单见
           <button class="btn tiny ghost" id="btnBackendsPage" type="button" style="padding:0 2px;border:0;background:none;color:var(--gold);text-decoration:underline;font-size:10.5px;line-height:1.6">/backends 页</button>。
         </p>
       </div>
 
       <div class="settings-sec">
-        <h4>NovelAI</h4>
-        <label class="field">
-          <span class="field-label">API Key</span>
-          <input id="apiKey" type="password" autocomplete="off" placeholder="pst-xxxxxxxxxxxxxxxxxxxx" />
-          <p class="micro">novelai.net → 齿轮 → Account → Get Persistent API Token。网页版只存在本机浏览器 localStorage，不上传任何数据。</p>
-        </label>
-        <div class="key-status" id="keyStatus"></div>
-
+        <h4>通用 <span class="sec-hint">节奏 / 网络</span></h4>
         <label class="field">
           <span class="field-label">出图间隔 <em>秒 / 张</em></span>
           <select id="intervalSeconds">
@@ -435,7 +440,7 @@
             <option value="90">90 秒 / 张（最稳）</option>
             <option value="10">10 秒 / 张（激进，容易 429）</option>
           </select>
-          <p class="micro">相邻两次请求的发起时刻至少隔这么久。50 秒 ≈ 1.2 张/分。NovelAI 单账号有并发锁，同时只能跑一个任务，间隔太小只会吃 429 然后自动退避，反而更慢。</p>
+          <p class="micro">相邻两次请求的发起时刻至少隔这么久。NovelAI 单账号有并发锁，间隔太小只会吃 429 然后自动退避；其它后端按各自能力调整即可。</p>
         </label>
 
         <label class="field">

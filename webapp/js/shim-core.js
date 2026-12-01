@@ -74,6 +74,7 @@
     { id: 'ollama', label: 'Ollama · 本地', baseUrl: 'http://127.0.0.1:11434/v1', keyHint: '本地可空' },
     { id: 'vllm', label: 'vLLM · 本地', baseUrl: 'http://127.0.0.1:8000/v1', keyHint: '本地可空' },
     { id: 'lmstudio', label: 'LM Studio · 本地', baseUrl: 'http://127.0.0.1:1234/v1', keyHint: '本地可空' },
+    { id: 'local1235', label: '本地小模型 · 1235', baseUrl: 'http://localhost:1235/v1', keyHint: '本地可空' },
     { id: 'dashscope', label: '阿里云百炼', baseUrl: 'https://dashscope.aliyuncs.com/compatible-mode/v1', keyHint: 'sk-…（必填）' },
     { id: 'siliconflow', label: '硅基流动', baseUrl: 'https://api.siliconflow.cn/v1', keyHint: 'sk-…（必填）' },
     { id: 'custom', label: '自定义接口', baseUrl: '', keyHint: '按接口要求填' }
@@ -162,25 +163,25 @@
       id: 'novelai', label: 'NovelAI 官方', implemented: true,
       fields: ['apiKey', 'model'],
       source: 'docs/INTERFACES.md · A 节',
-      note: '网页版默认后端。浏览器直连 https://image.novelai.net/ai/generate-image，Bearer pst-… 鉴权，返回 zip 后在浏览器内解包。API Key 与首页「设置」共用，只存本机浏览器。'
+      note: '默认后端。浏览器直连 https://image.novelai.net/ai/generate-image，Bearer pst-… 鉴权，返回 zip 后在浏览器内解包。Key 只存本机浏览器；工作台显示 V4.5/V5 专属参数。'
     },
     {
       id: 'sd-webui', label: 'SD WebUI（A1111 / Forge）', implemented: true,
       fields: ['baseUrl', 'apiKey', 'model', 'sampler', 'steps', 'cfgScale'],
       source: 'docs/INTERFACES.md · A 节',
-      note: '网页版直连需要对方服务开启跨域（CORS）。桌面版可直连本机服务，网页版大概率会被浏览器拦截，请以「测试连接」结果为准。'
+      note: '浏览器直连 {baseUrl}/sdapi/v1/txt2img，解 images[0] 为 PNG。工作台自动切成 SD 参数（checkpoint / 采样器 / 步数 / CFG），隐藏 NovelAI 专属模块。本地服务需开启 CORS；HTTPS 页面访问 http://127.0.0.1 会被混合内容拦截，本地用建议桌面版。以「测试连接」结果为准。'
     },
     {
       id: 'comfyui', label: 'ComfyUI', implemented: true,
       fields: ['baseUrl', 'model', 'sampler', 'scheduler', 'steps', 'cfgScale'],
       source: 'docs/INTERFACES.md · A 节',
-      note: '同上：网页版需要 ComfyUI 侧允许跨域访问，否则浏览器会拦截请求。请以「测试连接」结果为准。'
+      note: '浏览器直连 {baseUrl}/prompt 提交工作流 → 轮询 /history → /view 取图。工作台自动切成 ComfyUI 参数（多一个调度器），隐藏 NovelAI 专属模块。需 ComfyUI 侧允许跨域；本地用建议桌面版。以「测试连接」结果为准。'
     },
     {
       id: 'openai-image', label: 'OpenAI 兼容图像接口（DALL·E / Grok）', implemented: true,
       fields: ['baseUrl', 'apiKey', 'model', 'size'],
       source: 'docs/INTERFACES.md · A 节',
-      note: 'POST {baseUrl}/v1/images/generations，取 data[0].b64_json 或 url。需要该接口允许浏览器跨域调用。'
+      note: 'POST {baseUrl}/v1/images/generations，取 data[0].b64_json 或 url。工作台只留模型 / 尺寸 / 张数（该接口无种子 / 步数）。需要该接口允许浏览器跨域调用。'
     },
     {
       id: 'runninghub', label: 'RunningHub 云端 ComfyUI（待接入）', implemented: false,
@@ -357,12 +358,15 @@
         artists: String(b.artists || '').trim(),
         style: String(b.style || '').trim(),
         negative: String(b.negative || '').trim(),
+        backend: normalizeBackend(b.backend || cfg.backend),
         model,
+        modelText: String(b.modelText || '').trim(),
         width: size.w,
         height: size.h,
         steps: Math.max(1, Math.min(50, Number(b.steps) || 28)),
-        guidance: Math.max(0, Math.min(10, Number(b.guidance) || 5.5)),
+        guidance: Math.max(0, Math.min(30, Number(b.guidance) || 5.5)),
         sampler: String(b.sampler || 'k_euler_ancestral'),
+        scheduler: String(b.scheduler || 'normal'),
         noiseSchedule: String(b.noiseSchedule || 'karras'),
         ucPreset: Number(b.ucPreset != null ? b.ucPreset : 0),
         qualityToggle: b.qualityToggle !== false,
@@ -546,17 +550,241 @@
     throw new Error(`[novelai] 生成失败（${res.status}）：${String(msg).slice(0, 300)}`);
   }
 
+  /* ---------------- 其余后端（与桌面版 backends.js 同一契约） -------------- */
+  /* 浏览器直连：CORS 由目标服务决定，失败时给可操作提示，不静默退化。        */
+
+  function trimBase(v, fallback) {
+    return String(v || '').trim().replace(/\/+$/, '') || fallback;
+  }
+  function numD(v, d) {
+    if (v === '' || v == null) return d;
+    const n = Number(v);
+    return Number.isFinite(n) ? n : d;
+  }
+  function base64ToBlob(raw, type) {
+    const b64 = String(raw || '').replace(/^data:image\/[^;]+;base64,/i, '').replace(/\s/g, '');
+    if (!b64) throw new Error('图片 base64 为空');
+    let bin;
+    try {
+      bin = atob(b64);
+    } catch {
+      throw new Error('图片 base64 解码失败');
+    }
+    const u8 = new Uint8Array(bin.length);
+    for (let i = 0; i < bin.length; i++) u8[i] = bin.charCodeAt(i);
+    return new Blob([u8], { type: type || 'image/png' });
+  }
+  function netErr(backend, err) {
+    const e = new Error(
+      `[${backend}] 连不上（${err.message}）。网页版由浏览器直连：本地服务需开启 CORS 并允许本页来源；` +
+      `HTTPS 页面访问 http://127.0.0.1 还会被混合内容策略拦截。本地服务建议用桌面版。`
+    );
+    e.netish = true;
+    return e;
+  }
+  async function requireOk(res, backend) {
+    if (res.ok) return;
+    const text = await res.text().catch(() => '');
+    let msg = text;
+    try {
+      const j = JSON.parse(text);
+      msg = j.message || j.error || j.detail || text;
+    } catch { /* 保持原文 */ }
+    const e = new Error(`[${backend}] 生成失败（${res.status}）：${String(msg).slice(0, 300)}`);
+    e.status = res.status;
+    e.fatal = res.status === 401 || res.status === 402 || res.status === 403;
+    throw e;
+  }
+
+  function buildGenericPrompt(p) {
+    return [p.basePrompt, p.artists, p.style].map((s) => String(s || '').trim()).filter(Boolean).join(', ');
+  }
+
+  async function genSdWebui(c, p, seed) {
+    const base = trimBase(c.baseUrl, 'http://127.0.0.1:7860');
+    const body = {
+      prompt: buildGenericPrompt(p),
+      negative_prompt: String(p.negative || ''),
+      width: numD(p.width, 1024),
+      height: numD(p.height, 1024),
+      steps: numD(c.steps, numD(p.steps, 28)),
+      cfg_scale: numD(c.cfgScale, numD(p.guidance, 7)),
+      sampler_name: String(c.sampler || p.sampler || 'DPM++ 2M'),
+      seed,
+      n_samples: 1
+    };
+    if (String(c.model || '').trim()) body.override_settings = { sd_model_checkpoint: String(c.model).trim() };
+    const headers = { 'Content-Type': 'application/json' };
+    if (String(c.apiKey || '').trim()) {
+      headers.Authorization = `Basic ${btoa(String(c.apiKey).trim())}`;
+    }
+    let res;
+    try {
+      res = await realFetch(`${base}/sdapi/v1/txt2img`, { method: 'POST', headers, body: JSON.stringify(body) });
+    } catch (err) {
+      throw netErr('sd-webui', err);
+    }
+    await requireOk(res, 'sd-webui');
+    let j;
+    try {
+      j = await res.json();
+    } catch {
+      throw new Error('[sd-webui] 响应不是合法 JSON（确认是 A1111 / Forge 且已开启 API）');
+    }
+    const b64 = j && Array.isArray(j.images) && j.images[0];
+    if (!b64) throw new Error('[sd-webui] 响应中没有 images[0]');
+    return base64ToBlob(b64, 'image/png');
+  }
+
+  function comfyWorkflow(c, p, seed, ckpt) {
+    return {
+      '1': { class_type: 'CheckpointLoaderSimple', inputs: { ckpt_name: ckpt } },
+      '2': { class_type: 'CLIPTextEncode', inputs: { text: buildGenericPrompt(p), clip: ['1', 1] } },
+      '3': { class_type: 'CLIPTextEncode', inputs: { text: String(p.negative || ''), clip: ['1', 1] } },
+      '4': { class_type: 'EmptyLatentImage', inputs: { width: numD(p.width, 1024), height: numD(p.height, 1024), batch_size: 1 } },
+      '5': {
+        class_type: 'KSampler',
+        inputs: {
+          seed,
+          steps: numD(c.steps, numD(p.steps, 20)),
+          cfg: numD(c.cfgScale, numD(p.guidance, 7)),
+          sampler_name: String(c.sampler || p.sampler || 'euler'),
+          scheduler: String(c.scheduler || 'normal'),
+          denoise: 1,
+          model: ['1', 0], positive: ['2', 0], negative: ['3', 0], latent_image: ['4', 0]
+        }
+      },
+      '6': { class_type: 'VAEDecode', inputs: { samples: ['5', 0], vae: ['1', 2] } },
+      '7': { class_type: 'SaveImage', inputs: { filename_prefix: 'xiaolaohu-web', images: ['6', 0] } }
+    };
+  }
+
+  async function firstCheckpoint(base) {
+    let res;
+    try {
+      res = await realFetch(`${base}/object_info/CheckpointLoaderSimple`);
+    } catch (err) {
+      throw netErr('comfyui', err);
+    }
+    await requireOk(res, 'comfyui');
+    const info = await res.json();
+    const list =
+      info && info.CheckpointLoaderSimple && info.CheckpointLoaderSimple.input &&
+      info.CheckpointLoaderSimple.input.required && info.CheckpointLoaderSimple.input.required.ckpt_name &&
+      info.CheckpointLoaderSimple.input.required.ckpt_name[0];
+    return Array.isArray(list) && list.length ? list[0] : '';
+  }
+
+  async function genComfyUI(c, p, seed) {
+    const base = trimBase(c.baseUrl, 'http://127.0.0.1:8188');
+    const ckpt = String(c.model || '').trim() || (await firstCheckpoint(base));
+    if (!ckpt) throw fatalErr('[comfyui] 未指定 checkpoint，且无法从 /object_info 自动获取。请在设置里填模型名');
+
+    let submit;
+    try {
+      submit = await realFetch(`${base}/prompt`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ client_id: 'xiaolaohu-web', prompt: comfyWorkflow(c, p, seed, ckpt) })
+      });
+    } catch (err) {
+      throw netErr('comfyui', err);
+    }
+    await requireOk(submit, 'comfyui');
+    const submitted = await submit.json();
+    const promptId = submitted && submitted.prompt_id;
+    if (!promptId) throw new Error('[comfyui] 提交工作流后未返回 prompt_id');
+
+    const deadline = Date.now() + 180000;
+    let image = null;
+    while (Date.now() < deadline) {
+      await sleep(1000);
+      try {
+        const histRes = await realFetch(`${base}/history/${encodeURIComponent(promptId)}`);
+        if (!histRes.ok) continue;
+        const hist = await histRes.json();
+        const entry = hist && hist[promptId];
+        if (!entry) continue;
+        if (entry.status && entry.status.status_str === 'error') {
+          throw new Error(`[comfyui] 工作流执行失败：${JSON.stringify(entry.status.messages || '').slice(0, 300)}`);
+        }
+        for (const node of Object.values(entry.outputs || {})) {
+          if (node && Array.isArray(node.images) && node.images[0] && node.images[0].filename) {
+            image = node.images[0];
+            break;
+          }
+        }
+        if (image) break;
+      } catch (err) {
+        if (err.message && err.message.indexOf('[comfyui]') === 0) throw err;
+        /* 轮询期间短暂不可达，继续等 */
+      }
+    }
+    if (!image) throw new Error('[comfyui] 等待生成结果超时');
+
+    const q = new URLSearchParams({
+      filename: image.filename, subfolder: image.subfolder || '', type: image.type || 'output'
+    });
+    let view;
+    try {
+      view = await realFetch(`${base}/view?${q.toString()}`);
+    } catch (err) {
+      throw netErr('comfyui', err);
+    }
+    await requireOk(view, 'comfyui');
+    return view.blob();
+  }
+
+  async function genOpenAIImage(c, p) {
+    const base = trimBase(c.baseUrl, 'https://api.openai.com/v1');
+    const url = /\/v1$/i.test(base) ? `${base}/images/generations` : `${base}/v1/images/generations`;
+    const size = String(c.size || '').trim() || `${numD(p.width, 1024)}x${numD(p.height, 1024)}`;
+    const body = {
+      model: String(c.model || 'dall-e-3').trim(),
+      prompt: buildGenericPrompt(p),
+      n: 1,
+      size,
+      response_format: 'b64_json'
+    };
+    const headers = { 'Content-Type': 'application/json' };
+    if (String(c.apiKey || '').trim()) headers.Authorization = `Bearer ${String(c.apiKey).trim()}`;
+    let res;
+    try {
+      res = await realFetch(url, { method: 'POST', headers, body: JSON.stringify(body) });
+    } catch (err) {
+      throw netErr('openai-image', err);
+    }
+    await requireOk(res, 'openai-image');
+    let j;
+    try {
+      j = await res.json();
+    } catch {
+      throw new Error('[openai-image] 响应不是合法 JSON');
+    }
+    const item =
+      (j && j.data && j.data[0]) ||
+      (j && Array.isArray(j.images) && j.images[0]
+        ? (typeof j.images[0] === 'string' ? { b64_json: j.images[0] } : j.images[0])
+        : null) ||
+      (j && j.image ? { b64_json: j.image } : null);
+    if (!item) throw new Error('[openai-image] 响应中没有图片数据（data[0] / images / image）');
+    if (item.b64_json) return base64ToBlob(item.b64_json, 'image/png');
+    if (item.url) {
+      const r = await realFetch(item.url);
+      await requireOk(r, 'openai-image');
+      return r.blob();
+    }
+    throw new Error('[openai-image] 图片项里既没有 b64_json 也没有 url');
+  }
+
   async function generateOne(job, index) {
     const p = job.params;
     const baseSeed = p.seed != null && p.seed >= 0 ? Math.trunc(p.seed) : Math.floor(Math.random() * 4294967295);
     const seed = (baseSeed + index) % 4294967296;
     const backend = normalizeBackend(cfg.backend);
-
-    if (backend !== 'novelai') {
-      throw fatalErr(
-        `[${backend}] 网页版暂未接入该后端（浏览器直连大概率跨域受限）。请切回 NovelAI 官方后端出图。`
-      );
-    }
+    const bc = backendConf(backend);
+    // 工作台里填的 checkpoint / 模型名优先于设置页里的后端默认值
+    if (backend !== 'novelai' && String(p.modelText || '').trim()) bc.model = String(p.modelText).trim();
 
     let attempt = 0;
     const maxAttempts = 6;
@@ -570,12 +798,21 @@
       lastRequestAt = Date.now();
       recordPace();
 
-      const payload = buildPayload(p, seed);
       let blob;
       try {
-        blob = await genNovelAI(payload);
+        if (backend === 'novelai') {
+          blob = await genNovelAI(buildPayload(p, seed));
+        } else if (backend === 'sd-webui') {
+          blob = await genSdWebui(bc, p, seed);
+        } else if (backend === 'comfyui') {
+          blob = await genComfyUI(bc, p, seed);
+        } else if (backend === 'openai-image') {
+          blob = await genOpenAIImage(bc, p);
+        } else {
+          throw fatalErr(`[${backend}] 该后端尚未实现（待接入），请在设置里换一个已接入的后端`);
+        }
       } catch (err) {
-        const netish = err instanceof TypeError; // fetch 的 CORS / 网络错误都是 TypeError
+        const netish = err instanceof TypeError || err.netish === true; // fetch 的 CORS / 网络错误
         if (err.fatal || attempt >= maxAttempts || (netish && attempt >= 2)) throw err;
         await sleep(err.status === 429 ? 15000 : netish ? 1500 * attempt : 2500 * attempt);
         continue;
@@ -597,7 +834,14 @@
   }
 
   async function preflight() {
-    if (normalizeBackend(cfg.backend) !== 'novelai') return;
+    const backend = normalizeBackend(cfg.backend);
+    if (backend !== 'novelai') {
+      const c = backendConf(backend);
+      if (!String(c.baseUrl || '').trim()) {
+        throw fatalErr(`[${backend}] 未配置服务地址，点右上角「设置」填入`);
+      }
+      return;
+    }
     if (!String(cfg.apiKey || '').trim()) throw fatalErr('未配置 API Key，点右上角「设置」填入');
     let res;
     try {
@@ -624,6 +868,11 @@
         if (normalizeBackend(cfg.backend) === 'novelai' && !String(cfg.apiKey || '').trim()) {
           job.status = 'error';
           job.error = '未配置 API Key';
+          continue;
+        }
+        if (normalizeBackend(cfg.backend) === 'openai-image' && !String(backendConf('openai-image').apiKey || '').trim()) {
+          job.status = 'error';
+          job.error = '未配置 OpenAI 兼容接口的 API Key';
           continue;
         }
         job.status = 'running';
@@ -789,6 +1038,9 @@
     if (port === '1234') {
       return '这是本地 LM Studio：请在 Developer / 服务设置里打开「Enable CORS」开关后重试';
     }
+    if (port === '1235') {
+      return '这是本地小模型接口（Express）：已确认 /v1/* 返回 Access-Control-Allow-Origin: *，若仍被拦截请检查代理设置';
+    }
     return '本地服务需开启跨域（CORS）才允许网页访问';
   }
 
@@ -810,6 +1062,28 @@
     }
     return libFriendlyFetchError(e, url);
   };
+
+  /**
+   * 推理模型（gemma4 / qwen3.5 / DeepSeek-R1 等）适配：
+   *   - reasoning_effort=none：否则 max_tokens 全烧在 thinking 上，content 是空的
+   *   - 去掉 json_object：这类接口只认 json_schema / text，传 json_object 直接 400
+   * 只在本地推理接口上自动应用，云端接口保持原样（它们普遍支持 json_object）。
+   */
+  function reasoningAwareLlm(llm) {
+    if (!llm || !llm.baseUrl) return llm;
+    const isLocal = /^https?:\/\/(127\.0\.0\.1|localhost|\[::1\])/i.test(String(llm.baseUrl));
+    const isReasoning = /gemma\s*4|qwen\s*3|r1|reasoning|thinking/i.test(
+      `${llm.model || ''} ${String(llm.baseUrl || '')}`
+    );
+    if (!isLocal && !isReasoning) return llm;
+    const out = Object.assign({}, llm);
+    const extra = Object.assign({}, llm.extraBody || {});
+    if (extra.reasoning_effort === undefined) extra.reasoning_effort = 'none';
+    // response_format: undefined 会让 JSON.stringify 丢掉这个字段，等价于不传
+    if (extra.response_format === undefined && !('response_format' in extra)) extra.response_format = undefined;
+    out.extraBody = extra;
+    return out;
+  }
 
   async function resolveModel(base, llm) {
     if (llm.model && String(llm.model).trim()) return String(llm.model).trim();
@@ -968,8 +1242,12 @@
 
   register('POST', '/api/jobs', (init) => {
     const b = readBodySync(init);
-    if (normalizeBackend(cfg.backend) === 'novelai' && !String(cfg.apiKey || '').trim()) {
+    const bid = normalizeBackend(b.backend || cfg.backend);
+    if (bid === 'novelai' && !String(cfg.apiKey || '').trim()) {
       return bad(400, '请先在设置里填入 NovelAI API Key');
+    }
+    if (bid === 'openai-image' && !String(backendConf('openai-image').apiKey || '').trim()) {
+      return bad(400, '请先在设置里填入 OpenAI 兼容接口的 API Key');
     }
     const prompt = String(b.prompt || '').trim();
     if (!prompt) return bad(400, '提示词不能为空');
@@ -995,8 +1273,12 @@
 
   register('POST', '/api/auto', async (init) => {
     const b = await readBody(init);
-    if (normalizeBackend(cfg.backend) === 'novelai' && !String(cfg.apiKey || '').trim()) {
+    const bid = normalizeBackend(b.backend || cfg.backend);
+    if (bid === 'novelai' && !String(cfg.apiKey || '').trim()) {
       return bad(400, '未配置 NovelAI API Key');
+    }
+    if (bid === 'openai-image' && !String(backendConf('openai-image').apiKey || '').trim()) {
+      return bad(400, '未配置 OpenAI 兼容接口的 API Key');
     }
     const { idea, styleHint, useLLM, count, size, steps, guidance, seed, model, recipeId, subject } = b;
     if (!idea && !recipeId) return bad(400, 'idea 或 recipeId 至少要给一个');
@@ -1013,7 +1295,7 @@
       extra = { recipe: recipeBrief(rec) };
     } else {
       const r = await C.compose({
-        llm: cfg.llm,
+        llm: reasoningAwareLlm(cfg.llm),
         idea: String(idea).trim(),
         catalog: ARTISTS,
         styleHint: styleHint || '',
@@ -1207,7 +1489,7 @@
     }
 
     try {
-      const reply = await llmChat(cfg.llm, [{ role: 'user', content: '只回复两个字：可用' }], {
+      const reply = await llmChat(reasoningAwareLlm(cfg.llm), [{ role: 'user', content: '只回复两个字：可用' }], {
         maxTokens: 32
       });
       steps.push({

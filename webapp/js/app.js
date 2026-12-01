@@ -84,15 +84,17 @@ async function boot() {
   renderSizeOptions();
   renderStyleHint();
   bindEvents();
+  // 先按当前后端摆好工作台，再恢复草稿（草稿里的字段值优先）
+  applyBackendUI(currentBackendId(), readDraft());
   restoreDraft();
-  updateComputed();
   updateAiPill();
   syncPendingArtists();
   loadRecipes();
 
-  if (!S.config.hasKey) {
+  loadBackends(); // 后端清单：驱动工作台参数与「当前后端」就绪判断
+  if (!currentBackendReady()) {
     openSettings();
-    toast('先填 NovelAI API Key 才能出图');
+    toast('先在当前出图后端里填好地址 / Key 才能出图');
   }
 
   poll();
@@ -518,8 +520,121 @@ function updateComputed() {
 }
 
 /* ------------------------------------------------------------------ */
+/* 出图后端 → 工作台参数联动                                            */
+/* 每个后端字段不同：NovelAI 有 V4 参考图/质量词，SD 有 checkpoint/采样器， */
+/* ComfyUI 多一个调度器，OpenAI 图像接口只有模型+尺寸。                  */
+/* ------------------------------------------------------------------ */
+
+const BACKEND_UI = {
+  novelai: {
+    label: 'NovelAI 官方',
+    hint: 'NovelAI 官网同款参数：V4.5 / V5 模型、采样器、噪声调度、参考图 / 图生图 / 角色都可用。',
+    modelMode: 'select',
+    samplers: [
+      ['k_euler_ancestral', 'Euler Ancestral'], ['k_euler', 'Euler'],
+      ['k_dpmpp_2m', 'DPM++ 2M'], ['k_dpmpp_2s_ancestral', 'DPM++ 2S Ancestral'],
+      ['k_dpmpp_sde', 'DPM++ SDE'], ['ddim_v3', 'DDIM v3']
+    ],
+    samplerDefault: 'k_euler_ancestral',
+    steps: 28, stepsMax: 50, cfg: 5.5, cfgMax: 10,
+    show: { model: 1, seed: 1, stepsCfg: 1, sampler: 1, noise: 1, quality: 1, uc: 1, scheduler: 0, advanced: 1 }
+  },
+  'sd-webui': {
+    label: 'SD WebUI（A1111 / Forge）',
+    hint: 'SD WebUI 参数：模型填 checkpoint 名（也可留空用后端配置），采样器用 SD 的名称；负面词走下方「负面提示词」。参考图 / 图生图 / 角色等 NovelAI 专属模块不适用，已隐藏。',
+    modelMode: 'text',
+    samplers: [
+      ['DPM++ 2M', 'DPM++ 2M'], ['DPM++ 2M Karras', 'DPM++ 2M Karras'],
+      ['DPM++ SDE', 'DPM++ SDE'], ['DPM++ SDE Karras', 'DPM++ SDE Karras'],
+      ['Euler a', 'Euler a'], ['Euler', 'Euler'], ['DDIM', 'DDIM'], ['UniPC', 'UniPC']
+    ],
+    samplerDefault: 'DPM++ 2M',
+    steps: 28, stepsMax: 50, cfg: 7, cfgMax: 30,
+    show: { model: 0, seed: 1, stepsCfg: 1, sampler: 1, noise: 0, quality: 0, uc: 0, scheduler: 0, advanced: 0 }
+  },
+  comfyui: {
+    label: 'ComfyUI',
+    hint: 'ComfyUI 参数：模型填 checkpoint（留空自动取第一个），采样器 / 调度器按你本机可用项填；步数 / CFG 同 SD。NovelAI 专属模块不适用，已隐藏。',
+    modelMode: 'text',
+    samplers: [
+      ['euler', 'euler'], ['euler_ancestral', 'euler_ancestral'],
+      ['dpmpp_2m', 'dpmpp_2m'], ['dpmpp_2m_sde', 'dpmpp_2m_sde'],
+      ['dpmpp_sde', 'dpmpp_sde'], ['ddim', 'ddim'], ['uni_pc', 'uni_pc']
+    ],
+    samplerDefault: 'euler',
+    steps: 20, stepsMax: 50, cfg: 7, cfgMax: 30,
+    show: { model: 0, seed: 1, stepsCfg: 1, sampler: 1, noise: 0, quality: 0, uc: 0, scheduler: 1, advanced: 0 }
+  },
+  'openai-image': {
+    label: 'OpenAI 兼容图像接口',
+    hint: 'DALL·E / Grok 图像接口只有模型、尺寸、张数；没有种子 / 步数 / CFG / 采样器，也用不了参考图。模型名按接口文档填（如 dall-e-3）。',
+    modelMode: 'text',
+    samplers: [],
+    samplerDefault: '',
+    steps: 1, stepsMax: 4, cfg: 1, cfgMax: 2,
+    show: { model: 0, seed: 0, stepsCfg: 0, sampler: 0, noise: 0, quality: 0, uc: 0, scheduler: 0, advanced: 0 }
+  }
+};
+
+function currentBackendId() {
+  return (S.config && S.config.backend) || 'novelai';
+}
+
+/** 按当前后端切换工作台参数面板。restore=false 时保留用户已填的值。 */
+function applyBackendUI(backendId, restore) {
+  const id = BACKEND_UI[backendId] ? backendId : 'novelai';
+  const p = BACKEND_UI[id];
+  const show = (el, on) => { if (el) el.hidden = !on; };
+
+  show($('#fModel'), !!p.show.model);
+  show($('#fModelText'), p.modelMode === 'text');
+  show($('#fSeed'), !!p.show.seed);
+  show($('#fStepsCfg'), !!p.show.stepsCfg);
+  show($('#fSampler'), !!p.show.sampler);
+  show($('#fScheduler'), !!p.show.scheduler);
+  show($('#fNoise'), !!p.show.noise);
+  show($('#fQuality'), !!p.show.quality);
+  show($('#fUc'), !!p.show.uc);
+  show($('#advInputBlock'), !!p.show.advanced);
+  show($('#advFold'), !!(p.show.sampler || p.show.scheduler || p.show.noise || p.show.quality || p.show.uc));
+
+  const badge = $('#backendParamBadge');
+  if (badge) badge.textContent = p.label;
+  const hint = $('#backendParamHint');
+  if (hint) hint.textContent = p.hint;
+
+  const sel = $('#sampler');
+  if (sel) {
+    sel.innerHTML = p.samplers.map(([v, l]) => `<option value="${escapeHtml(v)}">${escapeHtml(l)}</option>`).join('');
+    const want = (restore && restore.sampler) || p.samplerDefault;
+    sel.value = p.samplers.some(([v]) => v === want) ? want : (p.samplers[0] || [''])[0];
+  }
+
+  const steps = $('#steps');
+  if (steps) {
+    steps.max = String(p.stepsMax);
+    if (!restore || restore.steps == null) steps.value = String(p.steps);
+  }
+  const cfg = $('#guidance');
+  if (cfg) {
+    cfg.max = String(p.cfgMax);
+    if (!restore || restore.guidance == null) cfg.value = String(p.cfg);
+  }
+
+  updateComputed();
+}
+
+/* ------------------------------------------------------------------ */
 /* 草稿存取（只存表单，不存 key）                                       */
 /* ------------------------------------------------------------------ */
+
+function readDraft() {
+  try {
+    return JSON.parse(localStorage.getItem(DRAFT_KEY) || 'null');
+  } catch {
+    return null;
+  }
+}
 
 function saveDraft() {
   const draft = {
@@ -527,13 +642,16 @@ function saveDraft() {
     artists: $('#artists').value,
     style: $('#style').value,
     negative: $('#negative').value,
+    backend: currentBackendId(),
     model: $('#model').value,
+    modelText: $('#modelText').value,
     size: $('#size').value,
     count: $('#count').value,
     seed: $('#seed').value,
     steps: $('#steps').value,
     guidance: $('#guidance').value,
     sampler: $('#sampler').value,
+    scheduler: $('#scheduler').value,
     noiseSchedule: $('#noiseSchedule').value,
     qualityToggle: $('#qualityToggle').checked,
     ucPresetHeavy: $('#ucPresetHeavy').checked,
@@ -547,17 +665,8 @@ function saveDraft() {
 }
 
 function restoreDraft() {
-  let d;
-  try {
-    d = JSON.parse(localStorage.getItem(DRAFT_KEY) || 'null');
-  } catch {
-    d = null;
-  }
-  if (!d) {
-    $('#steps').value = 28;
-    $('#guidance').value = 5.5;
-    return;
-  }
+  const d = readDraft();
+  if (!d) return;
   const set = (id, v) => {
     if (v != null && v !== '') $(id).value = v;
   };
@@ -566,12 +675,14 @@ function restoreDraft() {
   set('#style', d.style);
   set('#negative', d.negative);
   set('#model', d.model);
+  set('#modelText', d.modelText);
   set('#size', d.size);
   set('#count', d.count);
   set('#seed', d.seed);
   set('#steps', d.steps);
   set('#guidance', d.guidance);
   set('#sampler', d.sampler);
+  set('#scheduler', d.scheduler);
   set('#noiseSchedule', d.noiseSchedule);
   if (typeof d.qualityToggle === 'boolean') $('#qualityToggle').checked = d.qualityToggle;
   if (typeof d.ucPresetHeavy === 'boolean') $('#ucPresetHeavy').checked = d.ucPresetHeavy;
@@ -585,6 +696,18 @@ function restoreDraft() {
 /* 生成                                                                */
 /* ------------------------------------------------------------------ */
 
+/** 当前后端是否已具备出图条件：NovelAI 要 Key，其它后端要 baseUrl（有默认值的除外）。 */
+function currentBackendReady() {
+  const id = (S.config && S.config.backend) || 'novelai';
+  if (id === 'novelai') return !!S.config.hasKey;
+  if (!backendsState) return true; // 后端清单还没加载，交给服务端校验
+  const b = (backendsState.backends || []).find((x) => x.id === id);
+  if (!b) return true;
+  const cfg = b.config || {};
+  if (id === 'openai-image') return !!cfg.hasKey && !!String(cfg.baseUrl || '').trim();
+  return !!String(cfg.baseUrl || '').trim();
+}
+
 async function generate() {
   const prompt = $('#prompt').value.trim();
   if (!prompt) {
@@ -592,9 +715,9 @@ async function generate() {
     $('#prompt').focus();
     return;
   }
-  if (!S.config.hasKey) {
+  if (!currentBackendReady()) {
     openSettings();
-    toast('还没有 API Key', true);
+    toast('当前后端的地址 / Key 还没配好', true);
     return;
   }
 
@@ -604,12 +727,15 @@ async function generate() {
     artists: $('#artists').value.trim(),
     style: $('#style').value.trim(),
     negative: $('#negative').value.trim(),
+    backend: currentBackendId(),
     model: $('#model').value,
+    modelText: $('#modelText').value.trim(),
     size: $('#size').value,
     count: Number($('#count').value),
     steps: Number($('#steps').value),
     guidance: Number($('#guidance').value),
     sampler: $('#sampler').value,
+    scheduler: $('#scheduler').value,
     noiseSchedule: $('#noiseSchedule').value,
     ucPreset: $('#ucPresetHeavy').checked ? 0 : 1,
     qualityToggle: $('#qualityToggle').checked,
@@ -646,9 +772,9 @@ async function autoGenerate() {
     $('#idea').focus();
     return;
   }
-  if (!S.config.hasKey) {
+  if (!currentBackendReady()) {
     openSettings();
-    toast('还没有 NovelAI Key', true);
+    toast('当前后端的地址 / Key 还没配好', true);
     return;
   }
 
@@ -1138,6 +1264,9 @@ function collectBackend() {
     if (!el) return;
     const v = el.value.trim();
     if (k === 'apiKey' && !v) return; // 留空 = 不修改，别把已存的 Key 清空
+    if (k === 'apiKey' && b.id === 'novelai' && v && !/^pst-/.test(v)) {
+      throw new Error('NovelAI Key 应该以 pst- 开头（Persistent Token）');
+    }
     patch[k] = v;
   });
   const body = { backend: $('#backendSelect').value, backends: {} };
@@ -1147,7 +1276,13 @@ function collectBackend() {
 
 async function saveBackends() {
   if (!backendsState) return true; // 没加载成功就不阻塞其它设置
-  const body = collectBackend();
+  let body;
+  try {
+    body = collectBackend();
+  } catch (e) {
+    toast(e.message, true);
+    return false;
+  }
   if (!body) return true;
   try {
     const d = await api('/api/backends', { method: 'PUT', body: JSON.stringify(body) });
@@ -1181,8 +1316,6 @@ async function testBackend() {
 }
 
 function openSettings() {
-  $('#apiKey').value = '';
-  $('#apiKey').placeholder = S.config.keyHint || 'pst-xxxxxxxxxxxxxxxxxxxx';
   $('#intervalSeconds').value = String(S.config.intervalSeconds || 50);
   $('#proxy').value = S.config.proxy || '';
   const ps = $('#proxyStatus');
@@ -1191,10 +1324,6 @@ function openSettings() {
   ps.innerHTML = `<span class="dot"></span>${pst.ok
     ? `代理可用（${escapeHtml(pst.source || '')}）· ${escapeHtml(pst.url || '')}`
     : (pst.checkedAt ? '未找到可用代理，国内直连会超时' : '')}`;
-
-  const st = $('#keyStatus');
-  st.className = 'key-status' + (S.config.hasKey ? ' ok' : '');
-  st.innerHTML = `<span class="dot"></span>${S.config.hasKey ? `已配置（${S.config.keyHint}）` : '未配置'}`;
 
   // AI 编排：配的是接口，模型只是接口列表里的一个选项
   const llm = S.config.llm || {};
@@ -1230,7 +1359,6 @@ function openSettings() {
   loadBackends();
 
   $('#settingsModal').hidden = false;
-  if (!S.config.hasKey) setTimeout(() => $('#apiKey').focus(), 60);
 }
 
 /** 收集 AI 编排相关字段 */
@@ -1246,18 +1374,17 @@ function collectLlm() {
 }
 
 async function saveSettings(silent) {
-  const key = $('#apiKey').value.trim();
-  if (key && !/^pst-/.test(key)) {
-    toast('Key 应该以 pst- 开头（Persistent Token）', true);
-    return false;
-  }
-
   const body = {
     intervalSeconds: Number($('#intervalSeconds').value),
     proxy: $('#proxy').value.trim(),
     llm: collectLlm()
   };
-  if (key) body.apiKey = key;
+
+  // NovelAI 的 Key 现在只在「出图后端 → NovelAI 官方」里填，随后端一起保存。
+  // 先记住是否新填了 Key，保存成功后用它触发一次账号校验。
+  const naiKeyInput = document.getElementById('bf_apiKey');
+  const selectedBackend = $('#backendSelect').value;
+  const newNaiKey = selectedBackend === 'novelai' && naiKeyInput ? naiKeyInput.value.trim() : '';
 
   // 先保存出图后端，失败就别往下走（弹窗保持打开）
   if (!(await saveBackends())) return false;
@@ -1265,13 +1392,15 @@ async function saveSettings(silent) {
   try {
     const r = await api('/api/config', { method: 'POST', body: JSON.stringify(body) });
     S.config = r.config;
+    // 后端可能在本次保存里被切换，工作台参数面板跟着切过去
+    applyBackendUI(S.config.backend);
     updateAiPill();
     if (!silent) {
       $('#settingsModal').hidden = true;
       toast('设置已保存');
     }
 
-    if (key) {
+    if (newNaiKey) {
       try {
         const acc = await api('/api/account');
         S.config.tier = acc.tier;
@@ -1442,7 +1571,11 @@ function bindEvents() {
   $('#btnSaveSettings').addEventListener('click', () => saveSettings());
   $('#btnTestLlm').addEventListener('click', testLlm);
   $('#btnFetchModels').addEventListener('click', fetchLlmModels);
-  $('#backendSelect').addEventListener('change', renderBackendFields);
+  $('#backendSelect').addEventListener('change', () => {
+    renderBackendFields();
+    // 切后端即时切换工作台参数面板（保存与否不影响预览，保存后才写配置）
+    applyBackendUI($('#backendSelect').value);
+  });
   $('#btnBackendTest').addEventListener('click', testBackend);
   $('#btnBackendsPage').addEventListener('click', () => location.assign('/backends'));
   $('#llmPreset').addEventListener('change', applyLlmPreset);
@@ -1466,8 +1599,9 @@ function bindEvents() {
       '<div style="font-size:15px">服务已停止</div>' +
       '<div style="font-size:12px;color:#8a8884">现在可以关掉这个窗口了</div></div>';
   });
-  $('#apiKey').addEventListener('keydown', (e) => {
-    if (e.key === 'Enter') saveSettings();
+  // 后端字段是动态渲染的，用委托监听 Enter 保存
+  $('#backendFields').addEventListener('keydown', (e) => {
+    if (e.key === 'Enter' && e.target && e.target.matches('input')) saveSettings();
   });
 
   // 从画师库带过来的画师：切回窗口时合并一次
