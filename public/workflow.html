@@ -41,6 +41,27 @@
   .modes button.on { background: rgba(216,169,95,.14); border-color: rgba(216,169,95,.5); color: var(--gold); }
   .modes span { font-size: 11px; color: var(--dim); margin-left: 4px; }
 
+  .token-box {
+    border: 1px solid var(--line); border-radius: 10px; background: #0e0e13;
+    padding: 9px 12px; margin-bottom: 12px;
+  }
+  .token-box .tk-h { display: flex; align-items: center; gap: 8px; font-size: 12px; color: var(--muted); margin-bottom: 8px; flex-wrap: wrap; }
+  .token-box .tk-h b { color: var(--gold); font-weight: 600; }
+  .token-box .tk-h select {
+    background: #14141a; color: var(--text); border: 1px solid var(--line);
+    border-radius: 7px; padding: 2px 6px; font-size: 11.5px; font-family: inherit;
+  }
+  .token-box .tk-h span { margin-left: auto; font-size: 11px; color: var(--dim); }
+  .token-sliders { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; }
+  .token-sliders label { display: flex; align-items: center; gap: 6px; font-size: 11.5px; color: var(--dim); }
+  .token-sliders input[type=range] { width: 120px; accent-color: var(--gold); }
+  .token-sliders input[type=number] {
+    width: 62px; background: #14141a; color: var(--text); border: 1px solid var(--line);
+    border-radius: 6px; padding: 2px 6px; font-size: 11.5px; font-family: inherit;
+  }
+  .token-box .tk-note { font-size: 10.5px; color: var(--dim); margin-top: 7px; line-height: 1.6; }
+  .token-box .tk-note b { color: var(--gold-dim); font-weight: 500; }
+
   .step {
     border: 1px solid var(--line); border-radius: 10px; background: #0e0e13;
     margin-bottom: 8px; overflow: hidden; transition: border-color .18s;
@@ -177,7 +198,23 @@
     <button type="button" data-mode="strict" class="on">遵循</button>
     <button type="button" data-mode="expand">发散</button>
     <button type="button" data-mode="simple">简洁</button>
-    <span id="modeHint">贴着你的描述来，不额外加戏</span>
+    <span id="modeHint">贴着你的描述来，不把画面填满就补位</span>
+  </div>
+
+  <div class="token-box">
+    <div class="tk-h">
+      <b>目标规模</b>
+      <select id="modelVer" title="选 V4.5 走双冒号权重，选 V5 走单冒号权重">
+        <option value="nai-diffusion-4-5-full">V4.5</option>
+        <option value="nai-diffusion-5-full">V5</option>
+      </select>
+      <span id="tokenStat"></span>
+    </div>
+    <div class="token-sliders">
+      <label>最小 <input id="tokenMinRange" type="range" min="32" max="512" step="16" value="220" /><input id="tokenMin" type="number" min="32" max="512" value="220" /></label>
+      <label>最大 <input id="tokenMaxRange" type="range" min="32" max="512" step="16" value="280" /><input id="tokenMax" type="number" min="32" max="512" value="280" /></label>
+    </div>
+    <div class="tk-note">从 22 张 NovelAI 原图学到：常规约 <b>240-260</b> token / <b>90-100</b> tag（V4.5 中位 252，V5 中位 237）。上限 <b>512</b>，工作流在区间内补齐/裁剪 tag；token 为近似估算。</div>
   </div>
 
   <div id="steps"></div>
@@ -196,22 +233,44 @@
     { key: 'negatives', label: '配负面词' },
     { key: 'assemble', label: '拼接成提示词' }
   ];
-  var state = { recipe: null, tags: [], camera: '', lighting: '', composition: '', negative: [], prompt: '', neg: '' };
+  var state = { recipe: null, tags: [], camera: '', lighting: '', composition: '', negative: [], prompt: '', neg: '', tokens: 0, tagCount: 0, weightedBlocks: 0 };
   var mode = 'strict';
   var MODE_HINTS = {
-    strict: '贴着你的描述来，不额外加戏',
-    expand: '在你说的基础上补氛围、环境、情绪',
-    simple: '只留最核心的主体，越少越好'
+    strict: '贴着你的描述来，但按 NovelAI 常规把画面填满',
+    expand: '在描述基础上充分发散，补到完整提示词规模',
+    simple: '只留核心 tag，但仍覆盖主体/发型/眼睛/服装/姿势'
   };
-  var MODE_TAGS = { strict: '5-8 个', expand: '10-18 个', simple: '4-6 个' };
+  var MODE_TAGS = { strict: '18-26 个核心 tag', expand: '30-42 个核心 tag', simple: '10-15 个核心 tag' };
+
+  /* token 区间：滑块与数字框双向同步，保证 min <= max */
+  var TK_MIN = 220, TK_MAX = 280;
+  function clampToken(v) {
+    var n = parseInt(v, 10);
+    if (isNaN(n)) n = TK_MIN;
+    return Math.max(32, Math.min(512, n));
+  }
+  function syncToken() {
+    var min = clampToken($('#tokenMin').value);
+    var max = clampToken($('#tokenMax').value);
+    if (min > max) min = max;
+    TK_MIN = min; TK_MAX = max;
+    $('#tokenMin').value = min; $('#tokenMax').value = max;
+    $('#tokenMinRange').value = min; $('#tokenMaxRange').value = max;
+  }
+  $('#tokenMinRange').addEventListener('input', function () { $('#tokenMin').value = this.value; syncToken(); });
+  $('#tokenMaxRange').addEventListener('input', function () { $('#tokenMax').value = this.value; syncToken(); });
+  $('#tokenMin').addEventListener('change', function () { syncToken(); });
+  $('#tokenMax').addEventListener('change', function () { syncToken(); });
 
   document.querySelectorAll('.modes button').forEach(function (b) {
     b.addEventListener('click', function () {
       mode = b.dataset.mode;
       document.querySelectorAll('.modes button').forEach(function (x) { x.classList.toggle('on', x === b); });
-      $('#modeHint').textContent = MODE_HINTS[mode] || '';
+      $('#modeHint').textContent = (MODE_HINTS[mode] || '') + (MODE_TAGS[mode] ? '（' + MODE_TAGS[mode] + '）' : '');
     });
   });
+  $('#modeHint').textContent = MODE_HINTS.strict + '（' + MODE_TAGS.strict + '）';
+  syncToken();
 
   function toast(m) {
     var t = $('#toast');
@@ -260,7 +319,8 @@
     btn.disabled = true;
     $('#out').innerHTML = '';
     buildUI();
-    state = { recipe: null, tags: [], camera: '', lighting: '', composition: '', negative: [], prompt: '', neg: '' };
+    state = { recipe: null, tags: [], camera: '', lighting: '', composition: '', negative: [], prompt: '', neg: '', tokens: 0, tagCount: 0, weightedBlocks: 0 };
+    $('#tokenStat').textContent = '';
 
     try {
       // 1 选配方
@@ -298,22 +358,35 @@
       mark('negatives', r4.via === 'model' ? 'done' : 'fb', r4.via);
       body('negatives', state.negative.map(function (t) { return '<span class="chip">' + esc(t) + '</span>'; }).join(''));
 
-      // 5 拼接
+      // 5 拼接（带 token 区间与模型版本）
       mark('assemble', 'run');
+      syncToken();
       var r5 = await callStep({
         step: 'assemble',
+        idea: idea,
         recipeId: state.recipe.id,
         tags: state.tags,
         camera: state.camera,
         lighting: state.lighting,
         composition: state.composition,
-        negative: state.negative
+        negative: state.negative,
+        model: $('#modelVer').value,
+        mode: mode,
+        tokenMin: TK_MIN,
+        tokenMax: TK_MAX
       });
       state.prompt = r5.prompt || '';
       state.neg = r5.negative || '';
+      state.tokens = r5.tokens || 0;
+      state.tagCount = r5.tagCount || 0;
+      state.weightedBlocks = r5.weightedBlocks || 0;
       mark('assemble', 'done', '');
-      body('assemble', '<span class="kv"><i>共</i> ' + countTags(state.prompt) + ' 个词' +
+      var inRange = state.tokens >= TK_MIN && state.tokens <= TK_MAX;
+      body('assemble', '<span class="kv"><i>共</i> ' + state.tagCount + ' tag（' + state.weightedBlocks + ' 个权重块）' +
+        ' · <i>约</i> ' + state.tokens + ' token' +
+        ' <i>（目标 ' + TK_MIN + '-' + TK_MAX + '）</i>' + (inRange ? ' ✓' : '') +
         (state.recipe.id ? ' · <i>基于</i> ' + esc(state.recipe.name) : '') + '</span>');
+      $('#tokenStat').textContent = state.tokens + ' token · ' + state.tagCount + ' tag';
 
       renderOut();
     } catch (e) {
@@ -328,7 +401,8 @@
   function renderOut() {
     $('#out').innerHTML =
       '<div class="out">' +
-        '<h4>最终提示词</h4>' +
+        '<h4>最终提示词 <span style="color:var(--dim);font-weight:400;font-size:10.5px">' +
+          state.tagCount + ' tag · 约 ' + state.tokens + ' token</span></h4>' +
         '<pre id="outPrompt">' + esc(state.prompt) + '</pre>' +
         '<h4>负面</h4>' +
         '<pre class="neg" id="outNeg">' + esc(state.neg) + '</pre>' +
@@ -368,7 +442,7 @@
           body: JSON.stringify({
             prompt: state.prompt,
             negative: state.neg,
-            model: 'nai-diffusion-4-5-full',
+            model: $('#modelVer').value,
             size: '832x1216',
             count: 1,
             steps: 28,

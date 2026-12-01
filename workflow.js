@@ -1,5 +1,5 @@
 /**
- * 提示词工作流（Prompt Chaining）
+ * 提示词工作流（Prompt Chaining）· 桌面端
  *
  * 核心思路：不让模型「自由发挥」，而是把「一句话 → 提示词」拆成固定的几步，
  * 每步只做一件事、只输出一小段 JSON，程序负责校验和拼接。
@@ -11,48 +11,32 @@
  *   4. 每步都有规则兜底，模型不可用也能走完
  *
  * 第 5 步（拼接）是纯代码，不消耗任何模型调用。
+ *
+ * 规则本体在 workflow-core.js：桌面版和网页版共用同一份常量与拼接逻辑，
+ * 这样 exe 和网页出来的提示词规模不会再各走一套。
  */
 
-/**
- * 三种生成模式：控制「挑多少 tag」和「允许多大程度的发散」
- *   strict 遵循：贴着你写的来，不额外加戏
- *   expand 发散：在你说的基础上补氛围、环境、情绪
- *   simple 简洁：只留最核心的主体
- */
-const MODES = {
-  strict: {
-    label: '遵循',
-    limit: 30,
-    min: 5,
-    max: 8,
-    hint: '严格遵循描述：只挑描述里明确出现或直接暗示的 tag，不要加任何修饰、氛围、情绪词。'
-  },
-  expand: {
-    label: '发散',
-    limit: 60,
-    min: 10,
-    max: 18,
-    hint: '在描述基础上适度发散：除了描述里的内容，再补充氛围、环境、光线质感、情绪相关的 tag，让画面更完整。'
-  },
-  simple: {
-    label: '简洁',
-    limit: 20,
-    min: 4,
-    max: 6,
-    hint: '只保留最核心的主体 tag，越少越好，不要装饰词、不要氛围词、不要多余细节。'
-  }
-};
+const CORE = require('./workflow-core');
 const { qualityOf, negativeOf, normalizeModel } = require('./quality-presets');
 
-const CAMERA = ['close-up', 'upper body', 'cowboy shot', 'full body', 'from above', 'from below', 'from side', 'dutch angle'];
-const LIGHTING = ['soft lighting', 'cinematic lighting', 'rim light', 'backlighting', 'golden hour', 'moody lighting', 'studio lighting', 'dramatic shadows'];
-const COMPOSITION = ['portrait', 'centered', 'rule of thirds', 'symmetrical', 'depth of field', 'wide shot'];
-const NEGATIVE_POOL = [
-  'lowres', 'bad anatomy', 'bad hands', 'worst quality', 'low quality', 'jpeg artifacts',
-  'watermark', 'signature', 'username', 'blurry', 'extra digits', 'fewer digits',
-  'cropped', 'text', 'error', 'missing limb', 'extra limbs', 'malformed limbs',
-  'displeasing', 'very displeasing', 'bad face', 'deformed', 'mutated', 'ugly'
-];
+const {
+  MODES,
+  NAI_LEARNED,
+  CAMERA,
+  LIGHTING,
+  COMPOSITION,
+  NEGATIVE_POOL,
+  DIMENSIONS,
+  asArray,
+  clean,
+  retrieveTags,
+  buildVocabSet,
+  validateTags,
+  candidatesByDimension,
+  dropConflicts,
+  fillByDimension
+} = CORE;
+
 module.exports = function registerWorkflow(app, ctx) {
   const { cfg = {}, undiciFetch, RECIPES = [] } = ctx;
   // 不依赖外部传入（SEA 打包后变量名会被重写），自己兜底
@@ -66,7 +50,7 @@ module.exports = function registerWorkflow(app, ctx) {
   const path = require('path');
   const DATA_DIR = ctx.DATA_DIR || path.join(process.cwd(), 'data');
 
-  /* ---------------- 词库检索（工作流的地基） ---------------- */
+  /* ---------------- 词库（工作流的地基） ---------------- */
 
   let VOCAB = null;
   function loadVocab() {
@@ -80,117 +64,26 @@ module.exports = function registerWorkflow(app, ctx) {
     return VOCAB;
   }
 
-  /**
-   * 从 4.9 万条 danbooru 里捞出和描述相关的候选。
-   * 中文靠「标签中文名是描述的子串」匹配，英文靠直接包含。
-   * 只返回候选，选哪一个交给模型——模型没有创作权，只有选择权。
-   */
-  /** 角色名 / 作品名不是画风 tag，检索时排除（如 kirisame_marisa(雾雨魔理沙-东方Project)） */
-  function isCharacterTag(v) {
-    const n = v.n || '';
-    const t = v.t || '';
-    return n.includes('(') || t.includes('(') || t.includes('（');
-  }
-
-  // 中文虚词，参与匹配只会制造噪声
-  const STOP_CHARS = new Set('的了是在和与一个这个那些里中上下着过又还就很非常为被把让使'.split(''));
-
-  function retrieveTags(idea, limit = 40) {
-    const vocab = loadVocab();
-    const text = String(idea || '').toLowerCase();
-    if (!text || !vocab.length) return [];
-
-    // 2-4 字滑窗（整词匹配）
-    const grams = new Set();
-    for (let n = 2; n <= 4; n++) {
-      for (let i = 0; i + n <= text.length; i++) grams.add(text.slice(i, i + n));
-    }
-    // 单字集合（用于「雨」「夜」「剑」这类单字概念）
-    const chars = new Set();
-    for (const ch of text) {
-      if (/[\u4e00-\u9fa5]/.test(ch) && !STOP_CHARS.has(ch)) chars.add(ch);
-    }
-
-    const hits = [];
-    for (let i = 0; i < vocab.length; i++) {
-      const v = vocab[i];
-      if (isCharacterTag(v)) continue;
-      const cn = v.t || '';
-      if (!cn) continue;
-      const hot = v.h || 0;
-
-      let score = 0;
-      if (cn.length >= 2 && (grams.has(cn) || text.includes(cn))) {
-        score = 3; // 整词命中，最可信
-      } else if (cn.length === 1 && chars.has(cn)) {
-        score = hot >= 10000 ? 2 : 0; // 单字概念（雨/夜/剑），热度别太低
-      } else if (cn.length >= 2) {
-        // 多字标签：按字数重合度打分（「寺庙」对「古寺」、「夜晚」对「雨夜」）
-        let ov = 0;
-        for (const ch of cn) if (chars.has(ch)) ov++;
-        const ratio = ov / cn.length;
-        if (ratio >= 0.5 && hot >= 500) score = 1;
-      } else {
-        const n = (v.n || '').toLowerCase();
-        if (n.length >= 3 && text.includes(n)) score = 3;
-      }
-
-      if (score) hits.push({ v, score });
-    }
-
-    hits.sort((a, b) => b.score - a.score || (b.v.h || 0) - (a.v.h || 0));
-
-    const seen = new Set();
-    const out = [];
-    let weak = 0;
-    for (const { v, score } of hits) {
-      // 弱匹配限量，防止长描述把候选冲垮
-      if (score === 1) {
-        if (weak >= 15) continue;
-        weak++;
-      }
-      if (seen.has(v.n)) continue;
-      seen.add(v.n);
-      out.push(v);
-      if (out.length >= limit) break;
-    }
-    return out;
-  }
-
-  /* ---------------- 词库校验 ---------------- */
-
   let VOCAB_SET = null;
   function vocabSet() {
-    if (VOCAB_SET) return VOCAB_SET;
-    VOCAB_SET = new Set(loadVocab().map((v) => v.n));
+    if (!VOCAB_SET) VOCAB_SET = buildVocabSet(loadVocab());
     return VOCAB_SET;
   }
 
-  /** 只保留词库里真实存在的 tag，顺手把空格规范成下划线 */
-  function validateTags(tags) {
-    const set = vocabSet();
-    const out = [];
-    for (const raw of tags) {
-      const t = clean(raw);
-      if (!t) continue;
-      const underscore = t.replace(/\s+/g, '_');
-      if (set.has(underscore)) out.push(underscore);
-      else if (set.has(t)) out.push(t);
-      else {
-        const spaced = t.replace(/_/g, ' ');
-        if (set.has(spaced)) out.push(spaced);
-      }
-    }
-    return [...new Set(out)];
+  /** 检索交给共享内核，桌面端只负责同步读词库 */
+  function retrieve(idea, limit) {
+    return retrieveTags(idea, loadVocab(), limit);
   }
-  const fetchIt = undiciFetch || globalThis.fetch;
-  const TIMEOUT = 45000;
 
-  /* ---------------- 基础工具 ---------------- */
+  /* ---------------- LLM 调用 ---------------- */
+
+  const fetchIt = undiciFetch || globalThis.fetch;
+  const TIMEOUT_LOCAL = 90000;   // 本机 12B 模型单次要 40s+，给足时间
+  const TIMEOUT_REMOTE = 45000;
 
   function baseUrl() {
     const u = (cfg.llm && cfg.llm.baseUrl) || 'http://localhost:1235/v1';
-    return u.replace(/\/+$/, '');
+    return String(u).replace(/\/+$/, '');
   }
 
   function modelName() {
@@ -216,13 +109,23 @@ module.exports = function registerWorkflow(app, ctx) {
     return fetchIt(url, opts);
   }
 
-  /** 调一次模型，要求返回 JSON；不支持 response_format 的接口会自动降级重试 */
+  /**
+   * 调一次模型，要求返回 JSON。
+   *
+   * 针对本地推理模型（gemma4 / qwen3.5 等）和网页版保持同一套降级顺序：
+   *   1. 第一发先带 reasoning_effort:'none'——不关思考会把 max_tokens 烧在
+   *      reasoning_content 上，content 直接是空的
+   *   2. 本地接口多半不认 response_format:json_object（传了直接 400），
+   *      所以本机只发「关思考」和「裸请求」两发，远端才加 json_object
+   *   3. content 为空时回捞 reasoning_content（部分推理模型把 JSON 写在那儿）
+   */
   async function llmJSON(system, user, maxTokens = 320) {
-    const url = `${baseUrl()}/chat/completions`;
+    const base = baseUrl();
+    const url = `${base}/chat/completions`;
     const headers = { 'Content-Type': 'application/json' };
     if (cfg.llm && cfg.llm.apiKey) headers.Authorization = `Bearer ${cfg.llm.apiKey}`;
 
-    const base = {
+    const body = {
       model: modelName(),
       messages: [
         { role: 'system', content: system },
@@ -234,20 +137,24 @@ module.exports = function registerWorkflow(app, ctx) {
       stream: false
     };
 
-    const variants = [
-      { ...base, response_format: { type: 'json_object' }, reasoning_effort: 'none' },
-      { ...base, reasoning_effort: 'none' },
-      { ...base }
-    ];
+    const local = isLocal(base);
+    const variants = local
+      ? [{ ...body, reasoning_effort: 'none' }, { ...body }]
+      : [
+          { ...body, reasoning_effort: 'none' },
+          { ...body, response_format: { type: 'json_object' }, reasoning_effort: 'none' },
+          { ...body }
+        ];
+    const timeoutMs = local ? TIMEOUT_LOCAL : TIMEOUT_REMOTE;
 
     let lastErr = null;
-    for (const body of variants) {
+    for (const v of variants) {
       try {
         const r = await doFetch(url, {
           method: 'POST',
           headers,
-          body: JSON.stringify(body),
-          signal: AbortSignal.timeout(TIMEOUT)
+          body: JSON.stringify(v),
+          signal: AbortSignal.timeout(timeoutMs)
         });
         if (!r.ok) {
           const t = await r.text().catch(() => '');
@@ -256,12 +163,14 @@ module.exports = function registerWorkflow(app, ctx) {
         }
         const data = await r.json();
         const msg = data && data.choices && data.choices[0] && data.choices[0].message;
-        const text = (msg && (msg.content || '')) || '';
+        const text = (msg && (msg.content || msg.reasoning_content)) || '';
         const parsed = parseJSON(text);
         if (parsed) return parsed;
         lastErr = new Error('模型没有返回可解析的 JSON');
       } catch (e) {
-        lastErr = e;
+        if (e && (e.name === 'TimeoutError' || e.name === 'AbortError')) {
+          lastErr = new Error(`模型响应超时（${Math.round(timeoutMs / 1000)} 秒）`);
+        } else lastErr = e;
       }
     }
     throw lastErr || new Error('模型调用失败');
@@ -283,9 +192,6 @@ module.exports = function registerWorkflow(app, ctx) {
     }
   }
 
-  const asArray = (v) => (Array.isArray(v) ? v : typeof v === 'string' ? v.split(/[,，\n]/) : []);
-  const clean = (v) => String(v || '').trim().toLowerCase().replace(/^[*\-\d.\s]+/, '');
-
   /* ---------------- 步骤 1：选配方 ---------------- */
 
   function scoreRecipes(idea) {
@@ -304,13 +210,17 @@ module.exports = function registerWorkflow(app, ctx) {
 
   async function stepPickRecipe(idea) {
     const candidates = scoreRecipes(idea);
-    const list = candidates.map((r) => `${r.id} | ${r.name} | ${r.category}`).join('\n');
+    const list = candidates
+      .map((r) => `${r.id} | ${r.name} | ${r.category} | ${String(r.note || '').slice(0, 40)}`)
+      .join('\n');
     const system = [
-      '你是分类器，只做一件事：从候选配方里选一个最接近用户描述的。',
-      '规则：不要创作，不要解释，不要输出多余文字。',
+      '你是画风分类器：从候选配方里选画风最接近用户描述的一个。',
+      '判断依据：看画面题材和画风，不要被「电影感/质感/细节」这类通用形容词带偏。',
+      '古风、武侠、水墨题材优先选二次元立绘 / 华丽日系 / 水墨 / 浮世绘；',
+      '写实人像才选 3D写实；赛璐璐适合动画平涂。',
       '只输出 JSON：{"recipe_id":"候选里的id","why":"10字内理由"}'
     ].join('\n');
-    const user = `用户想要：${idea}\n\n候选配方（id | 名称 | 分类）：\n${list}`;
+    const user = `用户想要：${idea}\n\n候选配方（id | 名称 | 分类 | 说明）：\n${list}`;
 
     try {
       const j = await llmJSON(system, user, 160);
@@ -339,61 +249,71 @@ module.exports = function registerWorkflow(app, ctx) {
   async function stepExtractSubject(idea, mode = 'strict') {
     const m = MODES[mode] || MODES.strict;
     // 先从词库检索候选，再让模型从中挑选——模型没有创作权，只有选择权
-    const cands = retrieveTags(idea, m.limit);
+    let cands = [];
+    try {
+      cands = retrieve(idea, m.limit);
+    } catch (e) {
+      /* 词库没加载就走兜底 */
+    }
     if (!cands.length) {
       return { data: { tags: ['best quality', 'highly detailed'], candidates: [], source: 'empty', mode }, via: 'fallback' };
     }
-    const list = cands.map((v) => `${v.n} | ${v.t}`).join('\n');
-    const system = [
-      '你是 Danbooru 标注员，只做一件事：为描述挑选 tag。',
-      `本次模式——${m.hint}`,
-      `挑 ${m.min}-${m.max} 个。`,
-      '规则：',
-      '1. 优先从「候选」里原样复制，这些是确认存在的 tag。',
-      '2. 如果描述里有候选没覆盖的重要元素（时间、地点、人数、服装类型），可以补充你确定真实存在的 danbooru 英文 tag，但拼写必须标准，否则会被丢弃。',
-      '3. 不要输出句子、不要解释、不要中文。',
-      '只输出 JSON：{"tags":["tag1","tag2"]}'
-    ].join('\n');
-    const user = `描述：${idea}\n\n候选（tag | 中文）：\n${list}`;
 
-    const brief = cands.slice(0, 24).map((v) => ({ n: v.n, t: v.t }));
+    const groups = candidatesByDimension(cands);
+    // 每维度只展示 12 个候选：够挑即可，太长会把小模型的 max_tokens 烧在重复 token 上
+    const list = DIMENSIONS
+      .map((d) => `【${d.label}】${(groups[d.key] || []).slice(0, 12).map((v) => `${v.n}(${v.t})`).join(' ')}`)
+      .filter((s) => !s.endsWith('】'))
+      .join('\n');
+    // 模型只挑 12-16 个核心 tag，其余数量由程序按维度补齐（本地小模型吐 30+ tag 容易超时/截断）
+    const coreMax = Math.min(m.max, 16);
+    const coreMin = Math.min(m.min, 12);
+    const system = [
+      '你是 Danbooru 标注员，为描述挑选 tag，产出 NovelAI 风格的提示词。',
+      `本次模式——${m.hint}`,
+      `挑 ${coreMin}-${coreMax} 个最贴切的核心 tag；程序会按维度补到约 ${NAI_LEARNED.tags.typical} 个 tag / ${NAI_LEARNED.tokens.typical} token。`,
+      '按维度覆盖：主体、发型发色、眼睛、表情、服装、姿势动作、背景场景——每个维度都选一两个，不要只堆同一类。',
+      '规则：',
+      '1. 必须从「候选」里原样复制 tag，这些是确认存在的。',
+      '2. 描述里提到的优先选；描述没写的维度（如发色、眼睛、服装），按画面合理补上。',
+      '3. 只输出 tag 名，不要句子、不要解释、不要中文、不要编号。',
+      '只输出 JSON：{"tags":["tag1","tag2",...]}'
+    ].join('\n');
+    const user = `描述：${idea}\n\n候选（按维度，tag(中文)）：\n${list}`;
+    const brief = cands.slice(0, 32).map((v) => ({ n: v.n, t: v.t }));
 
     try {
-      const j = await llmJSON(system, user, 400);
+      const j = await llmJSON(system, user, Math.ceil(coreMax * 12) + 180);
       const allowed = new Set(cands.map((v) => v.n));
       const picked = asArray(j.tags).map(clean).filter(Boolean);
-      // 候选内的直接保留；候选外的必须通过词库校验
       const fromCands = picked.filter((t) => allowed.has(t));
-      const extra = validateTags(picked.filter((t) => !allowed.has(t)));
+      const extra = validateTags(picked.filter((t) => !allowed.has(t)), vocabSet());
       let tags = [...new Set([...fromCands, ...extra])];
-      // 模式兜底：太少了从候选补，太多了截断
-      if (tags.length < m.min) {
-        for (const v of cands) {
-          if (tags.length >= m.min) break;
-          if (!tags.includes(v.n)) tags.push(v.n);
-        }
-      }
-      tags = tags.slice(0, m.max);
+      // 先过滤冲突再补，补进来的可能又冲突，最后再过滤一次
+      tags = dropConflicts(tags);
+      const beforeFill = tags.length;
+      tags = fillByDimension(tags, cands, m);
+      tags = dropConflicts(tags).slice(0, m.max);
       if (tags.length) {
         return {
-          data: { tags, candidates: brief, source: 'vocab', mode, added: extra.length },
+          data: { tags, candidates: brief, source: 'vocab', mode, added: extra.length, filled: tags.length - beforeFill },
           via: 'model'
         };
       }
     } catch (e) {
       /* 落到兜底 */
     }
-    // 兜底：直接用热度最高的候选，保证一定有可用 tag
+    // 兜底也按维度均衡挑，别直接 slice 词库前 N 个（会混入 6+girls 之类弱匹配）
+    const tags = fillByDimension([], cands, m);
     return {
-      data: { tags: cands.slice(0, m.max).map((v) => v.n), candidates: brief, source: 'vocab', mode },
+      data: { tags: dropConflicts(tags).slice(0, m.max), candidates: brief, source: 'vocab', mode },
       via: 'fallback'
     };
   }
 
-  /* ---------------- 步骤 3：补镜头/光线/构图 ---------------- */
+  /* ---------------- 步骤 3：镜头 / 光线 / 构图 ---------------- */
 
   async function stepFillDetails(tags, idea, mode = 'strict') {
-    const m = MODES[mode] || MODES.strict;
     const system = [
       '你是摄影指导，只做一件事：从给定选项里各选一个。',
       `镜头可选：${CAMERA.join(' / ')}`,
@@ -408,8 +328,7 @@ module.exports = function registerWorkflow(app, ctx) {
       const j = await llmJSON(system, `画面：${idea}\n已有tag：${tags.join(', ')}`, 120);
       const pick = (val, pool, def) => {
         const v = clean(val);
-        const hit = pool.find((p) => p === v) || pool.find((p) => v && p.includes(v)) || def;
-        return hit;
+        return pool.find((p) => p === v) || pool.find((p) => v && p.includes(v)) || def;
       };
       return {
         data: {
@@ -427,10 +346,9 @@ module.exports = function registerWorkflow(app, ctx) {
   /* ---------------- 步骤 4：负面词 ---------------- */
 
   async function stepNegatives(tags, idea, mode, model) {
-    // 基础负面词用官方按模型调好的那一套（比通用池靠谱），
-    // 再让模型从补充池里挑场景相关的几条
+    // 基础负面词用官方按模型调好的那一套（比通用池靠谱），再让模型从补充池里挑场景相关的几条
     const mdl = normalizeModel(model);
-    const base = negativeOf(mdl, 'heavy')
+    const base = String(negativeOf(mdl, 'heavy') || '')
       .split(',')
       .map((s) => s.trim())
       .filter(Boolean);
@@ -456,6 +374,27 @@ module.exports = function registerWorkflow(app, ctx) {
     }
   }
 
+  /* ---------------- 步骤 5：拼接（共享内核，纯本地） ---------------- */
+
+  function stepAssemble(b, idea) {
+    const mdl = normalizeModel(b.model);
+    const recipe = RECIPES.find((r) => r.id === b.recipeId) || null;
+    return CORE.assemble({
+      tags: b.tags,
+      recipe,
+      model: mdl,
+      tokenMin: b.tokenMin,
+      tokenMax: b.tokenMax,
+      mode: b.mode,
+      idea,
+      camera: b.camera,
+      lighting: b.lighting,
+      composition: b.composition,
+      negative: b.negative,
+      retrieve
+    });
+  }
+
   /* ---------------- 路由 ---------------- */
 
   app.post('/api/workflow/step', async (req, res) => {
@@ -463,51 +402,19 @@ module.exports = function registerWorkflow(app, ctx) {
     const step = String(b.step || '');
     const idea = String(b.idea || '').slice(0, 800);
     const mode = MODES[String(b.mode || '')] ? String(b.mode) : 'strict';
-    const tags = asArray(b.tags).map(clean).filter(Boolean).slice(0, 20);
+    const tags = asArray(b.tags).map(clean).filter(Boolean).slice(0, 60);
 
     try {
-      let out;
-      if (step === 'pick_recipe') {
-        out = await stepPickRecipe(idea);
-      } else if (step === 'extract_subject') {
-        out = await stepExtractSubject(idea, mode);
-      } else if (step === 'fill_details') {
-        out = await stepFillDetails(tags, idea, mode);
-      } else if (step === 'negatives') {
-        out = await stepNegatives(tags, idea, mode, b.model);
-      } else if (step === 'assemble') {
+      if (step === 'assemble') {
         // 纯本地拼接，不调模型
-        const mdl = normalizeModel(b.model);
-        const recipe = RECIPES.find((r) => r.id === b.recipeId) || null;
-        const parts = [];
-        // 质量词放最前；配方里已经带了就不重复加
-        // 配方是多行写的，换行统一折成逗号，避免拼出 "soft shadows,no text, long_hair" 这种粘连
-        const recipePrompt = recipe && recipe.prompt
-          ? String(recipe.prompt).replace(/\s*\r?\n\s*/g, ', ').replace(/,\s*,/g, ',').trim()
-          : '';
-        const hasQuality = /very aesthetic|best quality|amazing quality/i.test(recipePrompt);
-        if (!hasQuality) parts.push(qualityOf(mdl));
-        if (recipePrompt) parts.push(recipePrompt);
-        if (tags.length) parts.push(tags.join(', '));
-        if (b.camera) parts.push(String(b.camera));
-        if (b.lighting) parts.push(String(b.lighting));
-        if (b.composition) parts.push(String(b.composition));
-        const negParts = [];
-        if (recipe && recipe.negative) negParts.push(recipe.negative.trim());
-        for (const n of asArray(b.negative)) if (n) negParts.push(clean(n));
-        return ok(res, {
-          prompt: parts
-            .filter(Boolean)
-            .join(', ')
-            .replace(/,\s*,/g, ',')
-            .replace(/,(?=\S)/g, ', ')
-            .trim(),
-          negative: [...new Set(negParts.filter(Boolean))].join(', '),
-          recipe: recipe ? { id: recipe.id, name: recipe.name } : null
-        });
-      } else {
-        return bad(res, 400, `未知步骤：${step}`);
+        return ok(res, stepAssemble(b, idea));
       }
+      let out;
+      if (step === 'pick_recipe') out = await stepPickRecipe(idea);
+      else if (step === 'extract_subject') out = await stepExtractSubject(idea, mode);
+      else if (step === 'fill_details') out = await stepFillDetails(tags, idea, mode);
+      else if (step === 'negatives') out = await stepNegatives(tags, idea, mode, b.model);
+      else return bad(res, 400, `未知步骤：${step}`);
       ok(res, { ...out.data, via: out.via });
     } catch (e) {
       bad(res, 500, e.message);
@@ -520,6 +427,15 @@ module.exports = function registerWorkflow(app, ctx) {
       lighting: LIGHTING,
       composition: COMPOSITION,
       negatives: NEGATIVE_POOL,
+      modes: Object.keys(MODES).map((k) => ({ key: k, ...MODES[k] })),
+      token: {
+        min: 32,
+        max: 512,
+        defaultMin: NAI_LEARNED.tokens.min,
+        defaultMax: NAI_LEARNED.tokens.max,
+        note: '从 22 张 NovelAI 原图学到：常规约 240-260 token / 90-100 tag（V4.5 中位 252，V5 中位 237）。上限 512，为近似估算。'
+      },
+      learned: NAI_LEARNED,
       steps: [
         { key: 'pick_recipe', label: '选画风配方' },
         { key: 'extract_subject', label: '抽主体 tag' },

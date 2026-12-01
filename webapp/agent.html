@@ -1,9 +1,9 @@
-<!DOCTYPE html>
+﻿<!DOCTYPE html>
 <html lang="zh-CN">
 <head>
 <meta charset="UTF-8" />
 <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-<title>助手 · 小老虎studio</title>
+<title>鍔╂墜 路 灏忚€佽檸studio</title>
 <link rel="icon" href="./logo-64.png" />
 <link rel="stylesheet" href="./style.css" />
 <style>
@@ -97,7 +97,7 @@
   }
   .input button:disabled { opacity: .45; cursor: default; }
 
-  /* 定时任务弹窗 */
+  /* 瀹氭椂浠诲姟寮圭獥 */
   .modal {
     position: fixed; inset: 0; z-index: 90; background: rgba(0,0,0,.62);
     display: grid; place-items: center; padding: 16px;
@@ -148,6 +148,7 @@
 <script src="./js/shim-base.js"></script>
 <script src="./js/shim-core.js"></script>
 <script src="./js/lib-bundle.js"></script>
+<script src="./js/workflow-core.js"></script>
 <script src="./js/shim-workflow.js"></script>
 </head>
 <body>
@@ -179,20 +180,20 @@
   .site-nav a.sn-plaza { color: var(--gold-dim); }
   body.embedded .site-nav, html.embedded .site-nav, .site-nav[hidden] { display: none !important; }
 </style>
-<nav class="site-nav" id="siteNav" aria-label="站点导航">
-  <a class="sn-brand" href="./index.html"><img src="./logo-64.png" alt="" />小老虎studio</a>
-  <a class="sn-link" data-nav="/" href="./index.html">出图台</a>
-  <a class="sn-link" data-nav="/artists" href="./artists.html">画师库</a>
-  <a class="sn-link" data-nav="/inspire" href="./inspire.html">灵感</a>
-  <a class="sn-link" data-nav="/recipes" href="./recipes.html">配方</a>
-  <a class="sn-link" data-nav="/vocab" href="./vocab.html">词库</a>
-  <a class="sn-link" data-nav="/gallery" href="./gallery.html">图库</a>
-  <a class="sn-link sn-plaza" href="https://xiaolaohustudio.cc.cd" target="_blank" rel="noopener">广场</a>
-  <a class="sn-link" data-nav="/inspect" href="./inspect.html">逆向</a>
-  <a class="sn-link on" aria-current="page" data-nav="/agent" href="./agent.html">助手</a>
-  <a class="sn-link" data-nav="/backends" href="./backends.html">出图后端</a>
-  <a class="sn-link" data-nav="/stats" href="./stats.html">统计</a>
-  <a class="sn-link" data-nav="/about" href="./about.html">关于</a>
+<nav class="site-nav" id="siteNav" aria-label="绔欑偣瀵艰埅">
+  <a class="sn-brand" href="./index.html"><img src="./logo-64.png" alt="" />灏忚€佽檸studio</a>
+  <a class="sn-link" data-nav="/" href="./index.html">鍑哄浘鍙?/a>
+  <a class="sn-link" data-nav="/artists" href="./artists.html">鐢诲笀搴?/a>
+  <a class="sn-link" data-nav="/inspire" href="./inspire.html">鐏垫劅</a>
+  <a class="sn-link" data-nav="/recipes" href="./recipes.html">閰嶆柟</a>
+  <a class="sn-link" data-nav="/vocab" href="./vocab.html">璇嶅簱</a>
+  <a class="sn-link" data-nav="/gallery" href="./gallery.html">鍥惧簱</a>
+  <a class="sn-link sn-plaza" href="https://xiaolaohustudio.cc.cd" target="_blank" rel="noopener">骞垮満</a>
+  <a class="sn-link" data-nav="/inspect" href="./inspect.html">閫嗗悜</a>
+  <a class="sn-link on" aria-current="page" data-nav="/agent" href="./agent.html">鍔╂墜</a>
+  <a class="sn-link" data-nav="/backends" href="./backends.html">鍑哄浘鍚庣</a>
+  <a class="sn-link" data-nav="/stats" href="./stats.html">缁熻</a>
+  <a class="sn-link" data-nav="/about" href="./about.html">鍏充簬</a>
 </nav>
 <script>
 (function () {
@@ -215,51 +216,51 @@
 </script>
 
 <div class="bar">
-  <b>助手</b>
-  <button class="mbtn on" data-mode="strict" type="button">遵循</button>
-  <button class="mbtn" data-mode="expand" type="button">发散</button>
-  <button class="mbtn" data-mode="simple" type="button">简洁</button>
+  <b>鍔╂墜</b>
+  <button class="mbtn on" data-mode="strict" type="button">閬靛惊</button>
+  <button class="mbtn" data-mode="expand" type="button">鍙戞暎</button>
+  <button class="mbtn" data-mode="simple" type="button">绠€娲?/button>
   <span class="spacer"></span>
-  <button class="ghost" id="btnSched" type="button">定时</button>
-  <button class="ghost" id="btnClear" type="button">清空</button>
+  <button class="ghost" id="btnSched" type="button">瀹氭椂</button>
+  <button class="ghost" id="btnClear" type="button">娓呯┖</button>
 </div>
 
 <div class="list" id="list"></div>
 
 <div class="input">
-  <textarea id="ta" rows="1" placeholder="想要什么样的图？一句话就行，我按选定模式走完整流程…"></textarea>
-  <button id="btnSend" type="button">生成</button>
+  <textarea id="ta" rows="1" placeholder="鎯宠浠€涔堟牱鐨勫浘锛熶竴鍙ヨ瘽灏辫锛屾垜鎸夐€夊畾妯″紡璧板畬鏁存祦绋嬧€?></textarea>
+  <button id="btnSend" type="button">鐢熸垚</button>
 </div>
 
 <div class="modal" id="schedModal" hidden>
   <div class="mbox">
     <div class="mhead">
-      <b>定时任务</b>
-      <button type="button" id="sClose">✕</button>
+      <b>瀹氭椂浠诲姟</b>
+      <button type="button" id="sClose">鉁?/button>
     </div>
     <div class="mbody">
-      <div class="slist" id="sList"><p class="sempty">还没有定时任务</p></div>
+      <div class="slist" id="sList"><p class="sempty">杩樻病鏈夊畾鏃朵换鍔?/p></div>
       <div class="snew">
-        <textarea id="sIdea" rows="2" placeholder="要生成什么？一句话，例如：每天早上一张赛博朋克城市夜景"></textarea>
+        <textarea id="sIdea" rows="2" placeholder="瑕佺敓鎴愪粈涔堬紵涓€鍙ヨ瘽锛屼緥濡傦細姣忓ぉ鏃╀笂涓€寮犺禌鍗氭湅鍏嬪煄甯傚鏅?></textarea>
         <div class="srow">
           <select id="sMode">
-            <option value="strict">遵循</option>
-            <option value="expand">发散</option>
-            <option value="simple">简洁</option>
+            <option value="strict">閬靛惊</option>
+            <option value="expand">鍙戞暎</option>
+            <option value="simple">绠€娲?/option>
           </select>
           <select id="sType">
-            <option value="interval">每隔</option>
-            <option value="daily">每天</option>
+            <option value="interval">姣忛殧</option>
+            <option value="daily">姣忓ぉ</option>
           </select>
-          <span id="sIntervalWrap"><input id="sInterval" type="number" min="5" max="1440" value="60" /> 分钟</span>
+          <span id="sIntervalWrap"><input id="sInterval" type="number" min="5" max="1440" value="60" /> 鍒嗛挓</span>
           <span id="sTimeWrap" hidden><input id="sTime" type="time" value="08:00" /></span>
           <select id="sCount">
-            <option value="1">1 张</option>
-            <option value="2">2 张</option>
-            <option value="3">3 张</option>
+            <option value="1">1 寮?/option>
+            <option value="2">2 寮?/option>
+            <option value="3">3 寮?/option>
           </select>
         </div>
-        <button class="sadd" id="sAdd" type="button">添加任务</button>
+        <button class="sadd" id="sAdd" type="button">娣诲姞浠诲姟</button>
       </div>
     </div>
   </div>
@@ -307,7 +308,7 @@
     var b = document.createElement('div');
     b.className = 'bubble step';
     var viaHtml = via
-      ? '<span class="via ' + via + '">' + (via === 'model' ? '模型' : '规则兜底') + '</span>'
+      ? '<span class="via ' + via + '">' + (via === 'model' ? '妯″瀷' : '瑙勫垯鍏滃簳') + '</span>'
       : '';
     b.innerHTML = '<div class="step-h"><i>' + esc(title) + '</i>' + viaHtml + '</div>' + bodyHtml;
     w.appendChild(b);
@@ -337,13 +338,13 @@
     w.className = 'msg bot';
     w.innerHTML =
       '<div class="prompt-box">' +
-        '<div class="step-h"><i>最终提示词</i>' + (recipeName ? '<span class="via">' + esc(recipeName) + '</span>' : '') + '</div>' +
+        '<div class="step-h"><i>鏈€缁堟彁绀鸿瘝</i>' + (recipeName ? '<span class="via">' + esc(recipeName) + '</span>' : '') + '</div>' +
         '<pre>' + esc(prompt) + '</pre>' +
         '<pre class="neg">' + esc(negative) + '</pre>' +
         '<div class="acts">' +
-          '<button class="pri" id="btnGen">直接出图</button>' +
-          '<button id="btnFill">填入表单</button>' +
-          '<button id="btnCopy">复制</button>' +
+          '<button class="pri" id="btnGen">鐩存帴鍑哄浘</button>' +
+          '<button id="btnFill">濉叆琛ㄥ崟</button>' +
+          '<button id="btnCopy">澶嶅埗</button>' +
         '</div>' +
       '</div>';
     list.appendChild(w);
@@ -352,7 +353,7 @@
     w.querySelector('#btnGen').onclick = async function () {
       var btn = this;
       btn.disabled = true;
-      btn.textContent = '提交中…';
+      btn.textContent = '鎻愪氦涓€?;
       try {
         var r = await fetch('/api/jobs', {
           method: 'POST',
@@ -374,11 +375,11 @@
         });
         var d = await r.json().catch(function () { return {}; });
         if (!r.ok || d.ok === false) throw new Error(d.message || 'HTTP ' + r.status);
-        btn.textContent = '已提交';
+        btn.textContent = '宸叉彁浜?;
       } catch (e) {
         btn.disabled = false;
-        btn.textContent = '直接出图';
-        addStep('出图失败', '', '<span style="color:#e6a196">' + esc(e.message) + '</span>');
+        btn.textContent = '鐩存帴鍑哄浘';
+        addStep('鍑哄浘澶辫触', '', '<span style="color:#e6a196">' + esc(e.message) + '</span>');
       }
     };
     w.querySelector('#btnFill').onclick = function () {
@@ -389,11 +390,11 @@
           type: 'nai-apply-inspect', prompt: prompt, negative: negative, withParams: false
         }));
       }
-      this.textContent = '已填入';
+      this.textContent = '宸插～鍏?;
     };
     w.querySelector('#btnCopy').onclick = function () {
       navigator.clipboard.writeText(prompt + '\n\n[Negative]\n' + negative).catch(function () {});
-      this.textContent = '已复制';
+      this.textContent = '宸插鍒?;
     };
   }
 
@@ -409,27 +410,27 @@
 
     var typing = document.createElement('div');
     typing.className = 'typing';
-    typing.textContent = '处理中…';
+    typing.textContent = '澶勭悊涓€?;
     list.appendChild(typing);
     scroll();
 
     try {
       var r1 = await callStep({ step: 'pick_recipe', idea: text });
-      addStep('① 选配方', r1.via, '<span style="color:var(--muted);font-size:12px">' +
-        esc(r1.name || '—') + (r1.category ? ' · ' + esc(r1.category) : '') +
-        (r1.why ? ' · ' + esc(r1.why) : '') + '</span>');
+      addStep('鈶?閫夐厤鏂?, r1.via, '<span style="color:var(--muted);font-size:12px">' +
+        esc(r1.name || '鈥?) + (r1.category ? ' 路 ' + esc(r1.category) : '') +
+        (r1.why ? ' 路 ' + esc(r1.why) : '') + '</span>');
 
       var r2 = await callStep({ step: 'extract_subject', idea: text, mode: mode });
       var tagList = r2.tags || [];
       var candN = (r2.candidates || []).length;
-      addStep('② 挑 tag', r2.via, chips(tagList) +
-        (candN ? '<div style="font-size:10.5px;color:var(--dim);margin-top:4px">词库候选 ' + candN + ' 个 → 选中 ' + tagList.length + ' 个</div>' : ''));
+      addStep('鈶?鎸?tag', r2.via, chips(tagList) +
+        (candN ? '<div style="font-size:10.5px;color:var(--dim);margin-top:4px">璇嶅簱鍊欓€?' + candN + ' 涓?鈫?閫変腑 ' + tagList.length + ' 涓?/div>' : ''));
 
       var r3 = await callStep({ step: 'fill_details', idea: text, tags: tagList, mode: mode });
-      addStep('③ 镜头构图', r3.via, chips([r3.camera, r3.lighting, r3.composition].filter(Boolean)));
+      addStep('鈶?闀滃ご鏋勫浘', r3.via, chips([r3.camera, r3.lighting, r3.composition].filter(Boolean)));
 
       var r4 = await callStep({ step: 'negatives', idea: text, tags: tagList, mode: mode, model: MODEL });
-      addStep('④ 负面词', r4.via, chips(r4.negative || []));
+      addStep('鈶?璐熼潰璇?, r4.via, chips(r4.negative || []));
 
       var r5 = await callStep({
         step: 'assemble',
@@ -445,7 +446,7 @@
       renderResult(r5.prompt, r5.negative, r1.name);
     } catch (e) {
       typing.remove();
-      addStep('出错了', '', '<span style="color:#e6a196">' + esc(e.message) + '</span>');
+      addStep('鍑洪敊浜?, '', '<span style="color:#e6a196">' + esc(e.message) + '</span>');
     } finally {
       busy = false;
       $('#btnSend').disabled = false;
@@ -457,10 +458,10 @@
     if (list.children.length) return;
     var d = document.createElement('div');
     d.className = 'empty';
-    d.innerHTML = '<b>想要什么样的画面？</b>说一句，我走完整流程：选配方 → 挑 tag → 定镜头 → 配负面 → 拼提示词。';
+    d.innerHTML = '<b>鎯宠浠€涔堟牱鐨勭敾闈紵</b>璇翠竴鍙ワ紝鎴戣蛋瀹屾暣娴佺▼锛氶€夐厤鏂?鈫?鎸?tag 鈫?瀹氶暅澶?鈫?閰嶈礋闈?鈫?鎷兼彁绀鸿瘝銆?;
     var row = document.createElement('div');
     row.className = 'chiprow';
-    ['雨夜古寺里的女剑客，回头看的瞬间，湿透的长发', '赛博朋克城市夜景，霓虹灯下的少女', '午后教室窗边，逆光的短发女生'].forEach(function (t) {
+    ['闆ㄥ鍙ゅ閲岀殑濂冲墤瀹紝鍥炲ご鐪嬬殑鐬棿锛屾箍閫忕殑闀垮彂', '璧涘崥鏈嬪厠鍩庡競澶滄櫙锛岄湏铏圭伅涓嬬殑灏戝コ', '鍗堝悗鏁欏绐楄竟锛岄€嗗厜鐨勭煭鍙戝コ鐢?].forEach(function (t) {
       var b = document.createElement('button');
       b.type = 'button';
       b.textContent = t;
@@ -485,16 +486,16 @@
     ta.focus();
   });
 
-  /* ---------------- 定时任务 ---------------- */
+  /* ---------------- 瀹氭椂浠诲姟 ---------------- */
 
   var sched = { items: [] };
   function pad2(n) { return String(n).padStart(2, '0'); }
   function fmtTime(ts) {
-    if (!ts) return '—';
+    if (!ts) return '鈥?;
     var d = new Date(ts);
     return (d.getMonth() + 1) + '/' + d.getDate() + ' ' + pad2(d.getHours()) + ':' + pad2(d.getMinutes());
   }
-  var MODE_LABEL = { strict: '遵循', expand: '发散', simple: '简洁' };
+  var MODE_LABEL = { strict: '閬靛惊', expand: '鍙戞暎', simple: '绠€娲? };
 
   async function loadSched() {
     try {
@@ -515,22 +516,22 @@
     var box = $('#sList');
     if (!box) return;
     var noticeHtml = sched.notice
-      ? '<div class="sempty" style="text-align:left;padding:0 0 4px">注意：' + esc(sched.notice) + '</div>'
+      ? '<div class="sempty" style="text-align:left;padding:0 0 4px">娉ㄦ剰锛? + esc(sched.notice) + '</div>'
       : '';
     if (!sched.items.length) {
-      box.innerHTML = noticeHtml + '<p class="sempty">还没有定时任务</p>';
+      box.innerHTML = noticeHtml + '<p class="sempty">杩樻病鏈夊畾鏃朵换鍔?/p>';
       return;
     }
     box.innerHTML = noticeHtml + sched.items.map(function (t) {
-      var freq = t.type === 'daily' ? '每天 ' + t.time : '每 ' + t.intervalMinutes + ' 分钟';
+      var freq = t.type === 'daily' ? '姣忓ぉ ' + t.time : '姣?' + t.intervalMinutes + ' 鍒嗛挓';
       return '<div class="sitem" data-id="' + t.id + '">' +
         '<div class="top"><span class="idea">' + esc(t.idea) + '</span>' +
-        '<span class="st' + (t.enabled ? ' on' : '') + '">' + (t.enabled ? '运行中' : '已暂停') + '</span></div>' +
-        '<div class="meta">' + freq + ' · ' + (MODE_LABEL[t.mode] || t.mode) + ' · 下次 ' + fmtTime(t.nextRun) + '</div>' +
+        '<span class="st' + (t.enabled ? ' on' : '') + '">' + (t.enabled ? '杩愯涓? : '宸叉殏鍋?) + '</span></div>' +
+        '<div class="meta">' + freq + ' 路 ' + (MODE_LABEL[t.mode] || t.mode) + ' 路 涓嬫 ' + fmtTime(t.nextRun) + '</div>' +
         '<div class="ops">' +
-          '<button data-act="run" type="button">立即运行</button>' +
-          '<button data-act="toggle" type="button">' + (t.enabled ? '暂停' : '启用') + '</button>' +
-          '<button data-act="del" type="button">删除</button>' +
+          '<button data-act="run" type="button">绔嬪嵆杩愯</button>' +
+          '<button data-act="toggle" type="button">' + (t.enabled ? '鏆傚仠' : '鍚敤') + '</button>' +
+          '<button data-act="del" type="button">鍒犻櫎</button>' +
         '</div></div>';
     }).join('');
   }
@@ -554,13 +555,13 @@
             body: JSON.stringify({ enabled: !t.enabled })
           });
         } else if (act === 'run') {
-          btn.textContent = '运行中…';
+          btn.textContent = '杩愯涓€?;
           btn.disabled = true;
           await fetch('/api/schedules/' + id + '/run', { method: 'POST' });
         }
         await loadSched();
       } catch (err) {
-        /* 忽略 */
+        /* 蹇界暐 */
       }
     });
   }
@@ -605,11 +606,11 @@
           body: JSON.stringify(body)
         });
         var d = await r.json();
-        if (!r.ok || d.ok === false) throw new Error(d.message || '失败');
+        if (!r.ok || d.ok === false) throw new Error(d.message || '澶辫触');
         $('#sIdea').value = '';
         await loadSched();
       } catch (e) {
-        /* 忽略 */
+        /* 蹇界暐 */
       }
       this.disabled = false;
     });
