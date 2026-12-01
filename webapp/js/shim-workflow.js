@@ -98,7 +98,45 @@
    *      json_schema / text，传 json_object 直接 400
    *   3. 400 / 空 content 时按序降级，最多 3 次，不再空转
    */
+  /** 重试配置：次数 / 退避起点 / 总时限，都能在 settings 里覆盖 */
+  function llmRetryCfg() {
+    const c = (store.get('config', {}) || {}).llm || {};
+    return {
+      tries: Math.max(1, Math.min(6, Number(c.retryTries) || 3)),
+      delay: Math.max(200, Math.min(10000, Number(c.retryDelayMs) || 1200)),
+      deadline: Math.max(5000, Math.min(600000, Number(c.retryDeadlineMs) || 180000))
+    };
+  }
+  const wait = (ms) => new Promise((r) => setTimeout(r, ms));
+
+  /**
+   * 带重试的模型调用：失败按 1.2s → 2.4s → 4.8s 退避，
+   * 次数用完或超过总时限（默认 3 分钟）就抛出最后一次错误，绝不无限重试。
+   */
   async function llmJSON(system, user, maxTokens = 320) {
+    const cfg2 = llmRetryCfg();
+    const started = Date.now();
+    let lastErr = null;
+    for (let attempt = 1; attempt <= cfg2.tries; attempt++) {
+      try {
+        return await llmJSONOnce(system, user, maxTokens);
+      } catch (e) {
+        lastErr = e;
+        const used = Date.now() - started;
+        const backoff = cfg2.delay * Math.pow(2, attempt - 1);
+        if (attempt >= cfg2.tries || used + backoff > cfg2.deadline) break;
+        console.warn('[shim-workflow] 模型调用失败，' + Math.round(backoff / 1000) + 's 后重试（' + attempt + '/' + cfg2.tries + '）：' + (e && e.message));
+        await wait(backoff);
+      }
+    }
+    const used = Math.round((Date.now() - started) / 1000);
+    const err = new Error((lastErr && lastErr.message ? lastErr.message : '模型调用失败') + '（已重试 ' + cfg2.tries + ' 次 / ' + used + 's）');
+    err.attempts = cfg2.tries;
+    err.elapsedMs = Date.now() - started;
+    throw err;
+  }
+
+  async function llmJSONOnce(system, user, maxTokens = 320) {
     const llm = llmCfg();
     const base = baseUrl(llm);
     if (!base) throw new Error('未配置 LLM 接口地址');

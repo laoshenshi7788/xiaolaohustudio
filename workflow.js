@@ -192,7 +192,44 @@ module.exports = function registerWorkflow(app, ctx) {
    *      所以本机只发「关思考」和「裸请求」两发，远端才加 json_object
    *   3. content 为空时回捞 reasoning_content（部分推理模型把 JSON 写在那儿）
    */
+  /** 重试配置：次数 / 退避起点 / 总时限 */
+  function llmRetryCfg() {
+    const c = (cfg && cfg.llm) || {};
+    return {
+      tries: Math.max(1, Math.min(6, Number(c.retryTries) || 3)),
+      delay: Math.max(200, Math.min(10000, Number(c.retryDelayMs) || 1200)),
+      deadline: Math.max(5000, Math.min(600000, Number(c.retryDeadlineMs) || 180000))
+    };
+  }
+  const wait = (ms) => new Promise((r) => setTimeout(r, ms));
+
+  /**
+   * 带重试的模型调用：1.2s → 2.4s → 4.8s 退避，次数或总时限任一到达就停，
+   * 错误信息里带上重试次数和耗时，方便判断是模型挂了还是本来就慢。
+   */
   async function llmJSON(system, user, maxTokens = 320) {
+    const r = llmRetryCfg();
+    const started = Date.now();
+    let lastErr = null;
+    for (let attempt = 1; attempt <= r.tries; attempt++) {
+      try {
+        return await llmJSONOnce(system, user, maxTokens);
+      } catch (e) {
+        lastErr = e;
+        const used = Date.now() - started;
+        const backoff = r.delay * Math.pow(2, attempt - 1);
+        if (attempt >= r.tries || used + backoff > r.deadline) break;
+        console.warn('[workflow] 模型调用失败，' + Math.round(backoff / 1000) + 's 后重试（' + attempt + '/' + r.tries + '）：' + (e && e.message));
+        await wait(backoff);
+      }
+    }
+    const err = new Error((lastErr && lastErr.message ? lastErr.message : '模型调用失败') +
+      '（已重试 ' + r.tries + ' 次 / ' + Math.round((Date.now() - started) / 1000) + 's）');
+    err.attempts = r.tries;
+    throw err;
+  }
+
+  async function llmJSONOnce(system, user, maxTokens = 320) {
     const base = baseUrl();
     const url = `${base}/chat/completions`;
     const headers = { 'Content-Type': 'application/json' };

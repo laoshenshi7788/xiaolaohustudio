@@ -1201,6 +1201,9 @@ function configView() {
       taggerModel: cfg.llm.taggerModel || '',
       strictCandidates: cfg.llm.strictCandidates === undefined ? true : !!cfg.llm.strictCandidates,
       fastDetails: cfg.llm.fastDetails === undefined ? !!cfg.llm.taggerModel : !!cfg.llm.fastDetails,
+      retryTries: cfg.llm.retryTries === undefined ? 3 : cfg.llm.retryTries,
+      retryDelayMs: cfg.llm.retryDelayMs === undefined ? 1200 : cfg.llm.retryDelayMs,
+      retryDeadlineMs: cfg.llm.retryDeadlineMs === undefined ? 180000 : cfg.llm.retryDeadlineMs,
       extraBody: cfg.llm.extraBody ? JSON.stringify(cfg.llm.extraBody) : ''
     }
   };
@@ -1315,6 +1318,10 @@ app.post('/api/config', (req, res) => {
     if (typeof llm.strictCandidates === 'boolean') cfg.llm.strictCandidates = llm.strictCandidates;
     // 快速模式：镜头/负面跳过模型调用（默认在配了打标模型时开启）
     if (typeof llm.fastDetails === 'boolean') cfg.llm.fastDetails = llm.fastDetails;
+    // 模型调用重试：次数 / 退避起点 / 总时限
+    if (llm.retryTries != null) cfg.llm.retryTries = Math.max(1, Math.min(6, Number(llm.retryTries) || 3));
+    if (llm.retryDelayMs != null) cfg.llm.retryDelayMs = Math.max(200, Math.min(10000, Number(llm.retryDelayMs) || 1200));
+    if (llm.retryDeadlineMs != null) cfg.llm.retryDeadlineMs = Math.max(5000, Math.min(600000, Number(llm.retryDeadlineMs) || 180000));
     if (typeof llm.apiKey === 'string' && llm.apiKey.trim()) cfg.llm.apiKey = llm.apiKey.trim();
     if (llm.clearApiKey) cfg.llm.apiKey = '';
     if (llm.temperature != null) {

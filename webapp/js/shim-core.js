@@ -137,6 +137,9 @@
         taggerBaseUrl: cfg.llm.taggerBaseUrl || '',
         strictCandidates: cfg.llm.strictCandidates === undefined ? true : !!cfg.llm.strictCandidates,
         fastDetails: cfg.llm.fastDetails === undefined ? false : !!cfg.llm.fastDetails,
+        retryTries: cfg.llm.retryTries === undefined ? 3 : cfg.llm.retryTries,
+        retryDelayMs: cfg.llm.retryDelayMs === undefined ? 1200 : cfg.llm.retryDelayMs,
+        retryDeadlineMs: cfg.llm.retryDeadlineMs === undefined ? 180000 : cfg.llm.retryDeadlineMs,
         extraBody: cfg.llm.extraBody ? JSON.stringify(cfg.llm.extraBody) : ''
       }
     };
@@ -1554,6 +1557,9 @@
       if (typeof llm.taggerBaseUrl === 'string') cfg.llm.taggerBaseUrl = llm.taggerBaseUrl.trim();
       if (typeof llm.strictCandidates === 'boolean') cfg.llm.strictCandidates = llm.strictCandidates;
       if (typeof llm.fastDetails === 'boolean') cfg.llm.fastDetails = llm.fastDetails;
+      if (llm.retryTries != null) cfg.llm.retryTries = Math.max(1, Math.min(6, Number(llm.retryTries) || 3));
+      if (llm.retryDelayMs != null) cfg.llm.retryDelayMs = Math.max(200, Math.min(10000, Number(llm.retryDelayMs) || 1200));
+      if (llm.retryDeadlineMs != null) cfg.llm.retryDeadlineMs = Math.max(5000, Math.min(600000, Number(llm.retryDeadlineMs) || 180000));
       if (typeof llm.apiKey === 'string' && llm.apiKey.trim()) cfg.llm.apiKey = llm.apiKey.trim();
       if (llm.clearApiKey) cfg.llm.apiKey = '';
       if (llm.temperature != null) {

@@ -391,7 +391,31 @@
   }
   bindAutoGen();
 
-  async function callStep(payload) {
+  // 单步请求失败自动重试：3 次、退避 1.5s/3s、总时限 120s，超过就直接报错
+  var STEP_RETRY = { tries: 3, delay: 1500, deadline: 120000 };
+  async function callStep(payload, label) {
+    var started = Date.now();
+    var lastErr = null;
+    for (var attempt = 1; attempt <= STEP_RETRY.tries; attempt++) {
+      try {
+        return await callStepOnce(payload);
+      } catch (e) {
+        lastErr = e;
+        // LLM 层已经做过退避重试：这里再套一层会变成 3×3 次，直接抛出
+        if (String(e && e.message || '').indexOf('已重试') >= 0) throw e;
+        var used = Date.now() - started;
+        var backoff = STEP_RETRY.delay * Math.pow(2, attempt - 1);
+        if (attempt >= STEP_RETRY.tries || used + backoff > STEP_RETRY.deadline) break;
+        if (typeof addStep === 'function') {
+          addStep('重试 ' + attempt + '/' + (STEP_RETRY.tries - 1) + (label ? ' · ' + label : ''), '', '<span style="color:var(--dim)">' + esc(String(e.message || e).slice(0, 80)) + ' · ' + Math.round(backoff / 1000) + 's 后重试</span>', true);
+        }
+        await new Promise(function (r) { setTimeout(r, backoff); });
+      }
+    }
+    throw new Error((lastErr && lastErr.message ? lastErr.message : '请求失败') + '（已重试 ' + STEP_RETRY.tries + ' 次）');
+  }
+
+  async function callStepOnce(payload) {
     var r = await fetch('/api/workflow/step', {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
