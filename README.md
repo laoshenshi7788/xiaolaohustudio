@@ -124,6 +124,7 @@ nai-studio/
 ├── server.js          # 后端主文件（Express，含出图队列、代理探测、词库接口）
 ├── agent.js           # 对话助手与工作流的 LLM 调用与工具定义
 ├── workflow.js        # 五步提示词流水线（选配方→挑tag→定镜头→配负面→拼接）
+├── workflow-core.js   # 工作流规则内核（桌面版与网页版共用：权重块模板/token/排序）
 ├── scheduler.js       # 定时任务调度
 ├── recipes.js         # 46 组画风配方
 ├── artists.js         # 108 位内置画师

@@ -7,6 +7,8 @@
 
 `js/shim-workflow.js` 在浏览器内实现 `POST /api/workflow/step` 与 `GET /api/workflow/options`：五步链（选配方 / 抽主体 / 定镜头 / 配负面 / 拼接），token 区间 32–512，按 22 张 NovelAI 样本学到 15 个权重块结构，V4.5 / V5 权重语法自动切换。
 
+规则本体在 `js/workflow-core.js`（桌面版 `workflow-core.js` 的同一份副本），桌面版 `workflow.js` 也调它，所以两边输出一致。加载顺序：`workflow-core.js → shim-workflow.js`，否则 `shim-workflow.js` 会直接报错退出。改动规则时两个副本要一起改，并跑仓库根目录的 `test-workflow-parity.js`。
+
 ## 数据类页面（词库 / 画师库 / 配方 / 灵感）
 
 由 `js/shim-data.js`（依赖公共契约层 `js/shim-base.js`）在浏览器内本地实现 `/api/vocab/*`、`/api/artists*`、`/api/recipes*` 端点，响应结构与桌面版 `server.js` 逐字段一致。页面脚本加载顺序：`shim-base.js → shim-data.js → lib-bundle.js → 页面内联脚本`。
