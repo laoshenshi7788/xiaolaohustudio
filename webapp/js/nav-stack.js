@@ -21,6 +21,38 @@
   ];
   var loadedPageScripts = [];
 
+  // ---- 性能相关：源码缓存 + 旧节点回收 ----
+  var spaScriptCache = Object.create(null);   // src -> 源码
+  var spaHtmlCache = Object.create(null);     // url -> { html, at }
+  var HTML_TTL = 30000;
+  var SPA_MAX_SCRIPTS = 40;
+
+  function recallHtml(url) {
+    var hit = spaHtmlCache[url];
+    if (hit && Date.now() - hit.at < HTML_TTL) return hit.html;
+    return null;
+  }
+  function keepHtml(url, html) {
+    spaHtmlCache[url] = { html: html, at: Date.now() };
+  }
+  /** 把上一次导航注入的页面脚本节点摘掉，避免 DOM 里越堆越多 */
+  function dropOldScripts() {
+    var nodes = Array.prototype.slice.call(document.querySelectorAll('script[data-spa-script]'));
+    for (var i = 0; i < nodes.length; i++) {
+      if (nodes[i].parentNode) nodes[i].parentNode.removeChild(nodes[i]);
+    }
+  }
+  function markScript(el) {
+    el.setAttribute('data-spa-script', '1');
+    return el;
+  }
+  function countSpaScripts() {
+    return document.querySelectorAll('script[data-spa-script]').length;
+  }
+  window.__spaStats = function () {
+    return { d: 0, cachedHtml: Object.keys(spaHtmlCache).length, cachedSrc: Object.keys(spaScriptCache).length, liveScripts: countSpaScripts() };
+  };
+
   function isGlobal(src) {
     return GLOBAL_SCRIPTS.some(function (g) { return src.indexOf(g) >= 0; });
   }
@@ -79,18 +111,20 @@
               setTimeout(resolve, 2500);
             });
           }
-          return fetch(s.src, { credentials: 'same-origin' })
+          var cached = spaScriptCache[s.src];
+          var load = cached ? Promise.resolve(cached) : fetch(s.src, { credentials: 'same-origin' })
             .then(function (r) { return r.text(); })
             .catch(function () { return ''; })
-            .then(function (code) {
-              if (!code) return;
-              var el = document.createElement('script');
-              el.textContent = '(function(){\n' + code + '\n})();';
-              document.body.appendChild(el);
-            });
+            .then(function (code) { if (code) spaScriptCache[s.src] = code; return code; });
+          return load.then(function (code) {
+            if (!code) return;
+            var el = markScript(document.createElement('script'));
+            el.textContent = '(function(){\n' + code + '\n})();';
+            document.body.appendChild(el);
+          });
         }
         if (!s.text) return null;
-        var inline = document.createElement('script');
+        var inline = markScript(document.createElement('script'));
         inline.textContent = '(function(){\n' + s.text + '\n})();';
         document.body.appendChild(inline);
         return null;
@@ -104,10 +138,13 @@
     if (url.pathname === location.pathname && url.search === location.search) return Promise.resolve();
 
     progress(true);
-    return fetch(url.href, { credentials: 'same-origin' })
+    dropOldScripts();
+    var cachedHtml = recallHtml(url.href);
+    var pageFetch = cachedHtml ? Promise.resolve(cachedHtml) : fetch(url.href, { credentials: 'same-origin' })
       .then(function (r) {
+        if (typeof r === 'string') return r;
         if (!r.ok) throw new Error('HTTP ' + r.status);
-        return r.text();
+        return r.text().then(function (t) { keepHtml(url.href, t); return t; });
       })
       .then(function (html) {
         var doc = new DOMParser().parseFromString(html, 'text/html');

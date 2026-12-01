@@ -1038,6 +1038,15 @@ function rebuildWall() {
       });
     }
   }
+  // 作品墙按文件名去重：同一批图被重复登记时只显示一次
+  var wallSeen = Object.create(null);
+  list = list.filter(function (it) {
+    var key = it.file || it.name;
+    if (!key) return true;
+    if (wallSeen[key]) return false;
+    wallSeen[key] = 1;
+    return true;
+  });
   list.reverse();
   S.wall = list;
 
