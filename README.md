@@ -31,7 +31,7 @@ NovelAI 出图工作站：画风配方 + 节流队列 + 内置词库 + 图片逆
 
 **多后端**
 - 已接入：NovelAI 官方 / SD WebUI（A1111、Forge）/ ComfyUI / OpenAI 兼容图像接口（DALL·E、Grok）
-- 占位未接入：RunningHub 云端 ComfyUI、Banana / Gemini / Imagen（设置页可见，但不在可用下拉里）
+- 实验性接入：RunningHub 云端 ComfyUI、Banana / Gemini / Imagen（代码与桩测试完成，未真机验证；日常出图用 NovelAI 或 OpenAI 兼容接口）
 - 切换后端后，出图台的参数项会跟着变
 
 **五步提示词工作流**（桌面版与网页版同一套规则）
