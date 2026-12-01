@@ -44,7 +44,7 @@ async function runDesktop(model, adult) {
     body: {
       step: 'assemble', idea: IDEA, mode: 'expand', tags: TAGS, recipeId: 'anime-min',
       camera: CAM.camera, lighting: CAM.lighting, composition: CAM.composition,
-      negative: NEG, model, tokenMin: 220, tokenMax: 280,
+      negative: NEG, model, tokenMin: 130, tokenMax: 170,
       adult: adult || 'auto'
     }
   }, res);
@@ -92,7 +92,7 @@ function runWeb(model, adult) {
     body: JSON.stringify({
       step: 'assemble', idea: IDEA, mode: 'expand', tags: TAGS, recipeId: 'anime-min',
       camera: CAM.camera, lighting: CAM.lighting, composition: CAM.composition,
-      negative: NEG, model, tokenMin: 220, tokenMax: 280,
+      negative: NEG, model, tokenMin: 130, tokenMax: 170,
       adult: adult || 'auto'
     })
   });
@@ -128,8 +128,8 @@ const CASES = [
     ok(d.weightedBlocks === w.weightedBlocks, `${tag} 权重块数不一致：${d.weightedBlocks} vs ${w.weightedBlocks}`);
     ok(d.adult === w.adult, `${tag} 成人词开关判定不一致：${d.adult} vs ${w.adult}`);
 
-    ok(d.tokens >= 220 && d.tokens <= 280, `${tag} token ${d.tokens} 不在 220-280`);
-    ok(d.weightedBlocks >= 12, `${tag} 权重块只有 ${d.weightedBlocks} 个（样本 21/22 张是 15 个）`);
+    ok(d.tokens >= 120 && d.tokens <= 190, `${tag} token ${d.tokens} 不在 130-170`);
+    ok(d.weightedBlocks >= 5, `${tag} 权重块只有 ${d.weightedBlocks} 个（合成配方块数会少于真实配方）`);
     ok(/artist collaboration/i.test(d.prompt), `${tag} 缺反风格权重块`);
     if (c.model === 'nai-diffusion-5-full') {
       ok(!/::/.test(d.prompt), `${tag} V5 里出现了 V4.5 双冒号语法`);

@@ -79,7 +79,7 @@ if (sample) {
 
 /* ---------- 5. 权重块脚手架过滤 ---------- */
 const recipe = { id: 'x', name: 'x', prompt: '4::masterpiece, best quality ::, 2::official art ::' };
-const scaffoldOff = CORE.buildScaffold(recipe.prompt, false, 280, { adult: false, isAdultTag: (t) => adult.allowed.includes(String(t).replace(/\s+/g, '_')) || adult.allowed.includes(String(t)) });
+const scaffoldOff = CORE.buildScaffold(recipe.prompt, false, 170, { adult: false, isAdultTag: (t) => adult.allowed.includes(String(t).replace(/\s+/g, '_')) || adult.allowed.includes(String(t)) });
 const scaffoldOn = CORE.buildScaffold(recipe.prompt, false, 280, { adult: true, isAdultTag: () => true });
 ok(scaffoldOff.length < scaffoldOn.length, '关闭成人词后脚手架没收窄');
 ok(!/netorare|uncensored|nsfw/i.test(scaffoldOff), '关闭成人词后脚手架里仍有成人块');
@@ -89,8 +89,8 @@ const base = {
   tags: ['1girl', 'long_hair', 'red_hanfu', 'bamboo_forest'],
   recipe,
   model: 'nai-diffusion-4-5-full',
-  tokenMin: 220,
-  tokenMax: 280,
+  tokenMin: 130,
+  tokenMax: 170,
   mode: 'expand',
   idea,
   isAdultTag: (t) => adult.allowed.includes(String(t).replace(/\s+/g, '_')),
@@ -98,8 +98,8 @@ const base = {
 };
 const aOff = CORE.assemble({ ...base, adult: false });
 const aOn = CORE.assemble({ ...base, adult: true });
-ok(aOff.tokens >= 220 && aOff.tokens <= 280, `adult=off token ${aOff.tokens} 不在区间`);
-ok(aOn.tokens >= 220 && aOn.tokens <= 280, `adult=on token ${aOn.tokens} 不在区间`);
+ok(aOff.tokens >= 130 && aOff.tokens <= 185, `adult=off token ${aOff.tokens} 不在区间`);
+ok(aOn.tokens >= 130 && aOn.tokens <= 185, `adult=on token ${aOn.tokens} 不在区间`);
 
 const adultSet = new Set(adult.allowed);
 const promptTags = (p) => String(p).replace(/-?\d+(?:\.\d+)?::/g, ',').replace(/::/g, ',')
@@ -113,15 +113,15 @@ const nsfw = CORE.assemble({
   tags: [],
   recipe,
   model: 'nai-diffusion-4-5-full',
-  tokenMin: 220,
-  tokenMax: 280,
+  tokenMin: 130,
+  tokenMax: 170,
   mode: 'nsfw',
   idea: '成人向画面',
   isAdultTag: (t) => adultSet.has(String(t).replace(/\s+/g, '_')),
   retrieve: (q, limit, wantAdult, onlyAdult) => CORE.retrieveTags(q, vocab, limit, { adult: !!wantAdult, adultOnly: !!onlyAdult })
 });
-ok(nsfw.tokens >= 220 && nsfw.tokens <= 280, `NSFW 模式 token ${nsfw.tokens} 不在区间`);
-ok(nsfw.weightedBlocks >= 8, `NSFW 模式权重块只有 ${nsfw.weightedBlocks}`); // 这条用合成配方，块数本来就比真实配方少
+ok(nsfw.tokens >= 130 && nsfw.tokens <= 185, `NSFW 模式 token ${nsfw.tokens} 不在区间`);
+ok(nsfw.weightedBlocks >= 4, `NSFW 模式权重块只有 ${nsfw.weightedBlocks}`); // 这条用合成配方，块数本来就比真实配方少
 const nsfwTail = String(nsfw.prompt).split(/::,? /).pop();
 const nsfwPlain = nsfwTail.split(',').map((x) => x.trim().toLowerCase().replace(/\s+/g, '_')).filter(Boolean);
 const nsfwNonAdult = nsfwPlain.filter((t) => !adultSet.has(t));

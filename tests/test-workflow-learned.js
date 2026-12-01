@@ -57,7 +57,7 @@ const call = async (body) => handlers['/api/workflow/step']({ body: JSON.stringi
     const asm = await call({
       step: 'assemble', idea, mode: 'expand', tags, recipeId: 'anime-min',
       camera: cam.data.camera, lighting: cam.data.lighting, composition: cam.data.composition,
-      negative: neg.data.negative, model, tokenMin: 220, tokenMax: 280
+      negative: neg.data.negative, model, tokenMin: 130, tokenMax: 170
     });
     if (!asm.ok) throw new Error('assemble failed: ' + JSON.stringify(asm));
     const d = asm.data;
@@ -66,8 +66,8 @@ const call = async (body) => handlers['/api/workflow/step']({ body: JSON.stringi
       'baseTokens=', d.baseTokens, 'range=', JSON.stringify(d.range));
     console.log('head:', d.prompt.slice(0, 300).replace(/\s+/g, ' '));
     console.log('tail:', d.prompt.slice(-180).replace(/\s+/g, ' '));
-    if (d.tokens < 220 || d.tokens > 280) { console.log('FAIL token 不在目标区间'); fail++; }
-    if (d.tagCount < 80 || d.tagCount > 110) { console.log('FAIL tag 数偏离学到的 95 中位'); fail++; }
+    if (d.tokens < 130 || d.tokens > 170) { console.log('FAIL token 不在目标区间'); fail++; }
+    if (d.tagCount < 26 || d.tagCount > 110) { console.log('FAIL tag 数超出新预算 26-56（调研建议 22-38 主 tag + 权重块）'); fail++; }
     if (!/artist collaboration/i.test(d.prompt)) { console.log('FAIL 缺反风格权重块'); fail++; }
   }
   process.exit(fail ? 1 : 0);

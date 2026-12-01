@@ -51,8 +51,8 @@
    * 因此工作流默认目标定为 220-280 token / 约 95 tag，而不是原来偏短的 150-350 随意区间。
    */
   const NAI_LEARNED = {
-    tokens: { min: 220, max: 280, typical: 246 },
-    tags: { min: 57, max: 109, typical: 95, plainTypical: 52 },
+    tokens: { min: 130, max: 170, typical: 150 },
+    tags: { min: 26, max: 48, typical: 38, plainTypical: 30 },
     weighted: { blocks: 15, tags: 44 },
     negatives: 17,
     // 21/22 张样本有完整 15 个权重块，且最后一块固定存在
