@@ -472,10 +472,11 @@
     };
   }
 
-  async function send() {
-    var text = ta.value.trim();
+  async function send(forcedText) {
+    var text = (forcedText || ta.value).trim();
     if (!text || busy) return;
     busy = true;
+    writeAgentState({ pending: { idea: text, mode: mode, at: Date.now() } });
     $('#btnSend').disabled = true;
     ta.value = '';
     ta.style.height = 'auto';
@@ -523,6 +524,7 @@
       typing.remove();
       addStep('出错了', '', '<span style="color:#e6a196">' + esc(e.message) + '</span>');
     } finally {
+    writeAgentState({ pending: null });
       busy = false;
       $('#btnSend').disabled = false;
       ta.focus();
@@ -555,7 +557,17 @@
     if (e.key === 'Enter' && !e.shiftKey) { e.preventDefault(); send(); }
   });
   $('#btnSend').addEventListener('click', send);
+  function resumePending() {
+    var st = readAgentState();
+    var p = st.pending;
+    if (!p || !p.idea) return;
+    if (Date.now() - (p.at || 0) > 30 * 60 * 1000) { writeAgentState({ pending: null }); return; }
+    addStep('接着上次的请求', '', '<span style="color:var(--dim)">上次没跑完，自动续跑：' + esc(String(p.idea).slice(0, 40)) + '</span>', true);
+    send(p.idea);
+  }
+
   restoreAgentState();
+  resumePending();
   function restoreAgentState() {
     var st = readAgentState();
     if (st.mode) {
