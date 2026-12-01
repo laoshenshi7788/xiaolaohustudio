@@ -1,9 +1,9 @@
-﻿<!DOCTYPE html>
+<!DOCTYPE html>
 <html lang="zh-CN">
 <head>
 <meta charset="UTF-8" />
 <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-<title>宸ヤ綔娴?路 灏忚€佽檸studio</title>
+<title>工作流 · 小老虎studio</title>
 <link rel="icon" href="./logo-64.png" />
 <link rel="stylesheet" href="./style.css" />
 <style>
@@ -148,20 +148,20 @@
   .site-nav a.sn-plaza { color: var(--gold-dim); }
   body.embedded .site-nav, html.embedded .site-nav, .site-nav[hidden] { display: none !important; }
 </style>
-<nav class="site-nav" id="siteNav" aria-label="绔欑偣瀵艰埅">
-  <a class="sn-brand" href="./index.html"><img src="./logo-64.png" alt="" />灏忚€佽檸studio</a>
-  <a class="sn-link" data-nav="/" href="./index.html">鍑哄浘鍙?/a>
-  <a class="sn-link" data-nav="/artists" href="./artists.html">鐢诲笀搴?/a>
-  <a class="sn-link" data-nav="/inspire" href="./inspire.html">鐏垫劅</a>
-  <a class="sn-link" data-nav="/recipes" href="./recipes.html">閰嶆柟</a>
-  <a class="sn-link" data-nav="/vocab" href="./vocab.html">璇嶅簱</a>
-  <a class="sn-link" data-nav="/gallery" href="./gallery.html">鍥惧簱</a>
-  <a class="sn-link sn-plaza" href="https://xiaolaohustudio.cc.cd" target="_blank" rel="noopener">骞垮満</a>
-  <a class="sn-link" data-nav="/inspect" href="./inspect.html">閫嗗悜</a>
-  <a class="sn-link" data-nav="/agent" href="./agent.html">鍔╂墜</a>
-  <a class="sn-link" data-nav="/backends" href="./backends.html">鍑哄浘鍚庣</a>
-  <a class="sn-link" data-nav="/stats" href="./stats.html">缁熻</a>
-  <a class="sn-link" data-nav="/about" href="./about.html">鍏充簬</a>
+<nav class="site-nav" id="siteNav" aria-label="站点导航">
+  <a class="sn-brand" href="./index.html"><img src="./logo-64.png" alt="" />小老虎studio</a>
+  <a class="sn-link" data-nav="/" href="./index.html">出图台</a>
+  <a class="sn-link" data-nav="/artists" href="./artists.html">画师库</a>
+  <a class="sn-link" data-nav="/inspire" href="./inspire.html">灵感</a>
+  <a class="sn-link" data-nav="/recipes" href="./recipes.html">配方</a>
+  <a class="sn-link" data-nav="/vocab" href="./vocab.html">词库</a>
+  <a class="sn-link" data-nav="/gallery" href="./gallery.html">图库</a>
+  <a class="sn-link sn-plaza" href="https://xiaolaohustudio.cc.cd" target="_blank" rel="noopener">广场</a>
+  <a class="sn-link" data-nav="/inspect" href="./inspect.html">逆向</a>
+  <a class="sn-link" data-nav="/agent" href="./agent.html">助手</a>
+  <a class="sn-link" data-nav="/backends" href="./backends.html">出图后端</a>
+  <a class="sn-link" data-nav="/stats" href="./stats.html">统计</a>
+  <a class="sn-link" data-nav="/about" href="./about.html">关于</a>
 </nav>
 <script>
 (function () {
@@ -184,31 +184,32 @@
 </script>
 <div class="wrap">
   <div class="head">
-    <b>鎻愮ず璇嶅伐浣滄祦</b>
-    <span>鍥哄畾 5 姝?路 姣忔鍙仛涓€浠朵簨</span>
+    <b>提示词工作流</b>
+    <span>固定 5 步 · 每步只做一件事</span>
   </div>
   <div class="intro">
-    涓嶉潬妯″瀷鑷敱鍙戞尌銆傛妸銆屼竴鍙ヨ瘽銆嶆媶鎴愰€夐厤鏂?鈫?鎶戒富浣?鈫?瀹氶暅澶?鈫?閰嶈礋闈?鈫?鎷兼帴锛屾瘡姝ュ彧杈撳嚭涓€灏忔缁撴灉锛岀▼搴忔牎楠屽悗寰€涓嬩紶銆傛ā鍨嬩笉琛岀殑鏃跺€欑敤瑙勫垯鍏滃簳锛屾祦绋嬬収鏍疯蛋瀹屻€?  </div>
+    不靠模型自由发挥。把「一句话」拆成选配方 → 抽主体 → 定镜头 → 配负面 → 拼接，每步只输出一小段结果，程序校验后往下传。模型不行的时候用规则兜底，流程照样走完。
+  </div>
 
   <div class="idea-box">
-    <textarea id="idea" rows="2" placeholder="姣斿锛氶洦澶滃彜瀵洪噷鐨勫コ鍓戝锛屽洖澶寸湅鐨勭灛闂达紝婀块€忕殑闀垮彂"></textarea>
-    <button id="btnRun" type="button">寮€濮?/button>
+    <textarea id="idea" rows="2" placeholder="比如：雨夜古寺里的女剑客，回头看的瞬间，湿透的长发"></textarea>
+    <button id="btnRun" type="button">开始</button>
   </div>
 
   <div class="modes">
-    <button type="button" data-mode="strict" class="on">閬靛惊</button>
-    <button type="button" data-mode="expand">鍙戞暎</button>
-    <button type="button" data-mode="simple">绠€娲?/button>
-    <span id="modeHint">璐寸潃浣犵殑鎻忚堪鏉ワ紝涓嶉澶栧姞鎴?/span>
+    <button type="button" data-mode="strict" class="on">遵循</button>
+    <button type="button" data-mode="expand">发散</button>
+    <button type="button" data-mode="simple">简洁</button>
+    <span id="modeHint">贴着你的描述来，不额外加戏</span>
   </div>
 
   <div class="token-box">
-    <div class="tk-h"><b>鎻愮ず璇嶉暱搴?/b><span>鐩爣鍖洪棿鍐呰嚜鍔ㄨˉ榻?tag</span></div>
+    <div class="tk-h"><b>提示词长度</b><select id="adultSel" title="成人词维度：默认跟随描述（描述里出现成人词才启用）"><option value="auto">成人词·跟随描述</option><option value="on">成人词·总是启用</option><option value="off">成人词·关闭</option></select><span>目标区间内自动补齐 tag</span></div>
     <div class="token-sliders">
-      <label>鏈€灏?<input id="tokenMinRange" type="range" min="32" max="512" step="16" value="220" /><input id="tokenMin" type="number" min="32" max="512" value="220" /></label>
-      <label>鏈€澶?<input id="tokenMaxRange" type="range" min="32" max="512" step="16" value="280" /><input id="tokenMax" type="number" min="32" max="512" value="280" /></label>
+      <label>最小 <input id="tokenMinRange" type="range" min="32" max="512" step="16" value="220" /><input id="tokenMin" type="number" min="32" max="512" value="220" /></label>
+      <label>最大 <input id="tokenMaxRange" type="range" min="32" max="512" step="16" value="280" /><input id="tokenMax" type="number" min="32" max="512" value="280" /></label>
     </div>
-    <div class="tk-note">浠?22 寮?NovelAI 鍘熷浘瀛﹀埌锛氬父瑙勭害 <b>240-260</b> token / <b>90-100</b> tag锛圴4.5 涓綅 252锛孷5 涓綅 237锛夈€備笂闄?<b>512</b>锛屽伐浣滄祦鍦ㄥ尯闂村唴琛ラ綈/瑁佸壀 tag锛涙祻瑙堝櫒涓鸿繎浼间及绠椼€?/div>
+    <div class="tk-note">从 22 张 NovelAI 原图学到：常规约 <b>240-260</b> token / <b>90-100</b> tag（V4.5 中位 252，V5 中位 237）。上限 <b>512</b>，工作流在区间内补齐/裁剪 tag；浏览器为近似估算。</div>
   </div>
 
   <div id="steps"></div>
@@ -221,20 +222,20 @@
   'use strict';
   var $ = function (s) { return document.querySelector(s); };
   var STEPS = [
-    { key: 'pick_recipe', label: '閫夌敾椋庨厤鏂? },
-    { key: 'extract_subject', label: '鎶戒富浣?tag' },
-    { key: 'fill_details', label: '瀹氶暅澶?/ 鍏夌嚎 / 鏋勫浘' },
-    { key: 'negatives', label: '閰嶈礋闈㈣瘝' },
-    { key: 'assemble', label: '鎷兼帴鎴愭彁绀鸿瘝' }
+    { key: 'pick_recipe', label: '选画风配方' },
+    { key: 'extract_subject', label: '抽主体 tag' },
+    { key: 'fill_details', label: '定镜头 / 光线 / 构图' },
+    { key: 'negatives', label: '配负面词' },
+    { key: 'assemble', label: '拼接成提示词' }
   ];
   var state = { recipe: null, tags: [], camera: '', lighting: '', composition: '', negative: [], prompt: '', neg: '' };
   var mode = 'strict';
   var MODE_HINTS = {
-    strict: '璐村悎鎻忚堪锛屾寜 NovelAI 甯歌鎶婄敾闈㈠～婊?,
-    expand: '鍏呭垎鍙戞暎锛岃ˉ榻愬璨?鏈嶈/鍦烘櫙/姘涘洿',
-    simple: '鍙暀鏍稿績锛屼絾浠嶈鐩栧熀鏈淮搴?
+    strict: '贴合描述，按 NovelAI 常规把画面填满',
+    expand: '充分发散，补齐外貌/服装/场景/氛围',
+    simple: '只留核心，但仍覆盖基本维度'
   };
-  var MODE_TAGS = { strict: '18-26 涓?, expand: '30-42 涓?, simple: '10-15 涓? };
+  var MODE_TAGS = { strict: '18-26 个', expand: '30-42 个', simple: '10-15 个' };
 
   document.querySelectorAll('.modes button').forEach(function (b) {
     b.addEventListener('click', function () {
@@ -244,7 +245,7 @@
     });
   });
 
-  // token 鍖洪棿锛氭粦鍧椾笌鏁板瓧妗嗗弻鍚戝悓姝ワ紝淇濊瘉 min <= max
+  // token 区间：滑块与数字框双向同步，保证 min <= max
   function clamp(v) { return Math.max(32, Math.min(512, Number(v) || 220)); }
   function syncToken(which, src) {
     var min = clamp($('#tokenMin').value), max = clamp($('#tokenMax').value);
@@ -281,7 +282,7 @@
     if (cls) el.classList.add(cls);
     var v = $('#via-' + key);
     if (via) {
-      v.textContent = via === 'model' ? '妯″瀷' : '瑙勫垯鍏滃簳';
+      v.textContent = via === 'model' ? '模型' : '规则兜底';
       v.className = 'tag-via ' + via;
     } else v.textContent = '';
   }
@@ -300,7 +301,7 @@
 
   async function run() {
     var idea = $('#idea').value.trim();
-    if (!idea) return toast('鍏堝啓涓€鍙ョ敾闈㈡弿杩?);
+    if (!idea) return toast('先写一句画面描述');
     var btn = $('#btnRun');
     btn.disabled = true;
     $('#out').innerHTML = '';
@@ -308,40 +309,43 @@
     state = { recipe: null, tags: [], camera: '', lighting: '', composition: '', negative: [], prompt: '', neg: '' };
 
     try {
-      // 1 閫夐厤鏂?      mark('pick_recipe', 'run');
+      // 1 选配方
+      mark('pick_recipe', 'run');
       var r1 = await callStep({ step: 'pick_recipe', idea: idea });
       state.recipe = { id: r1.recipe_id, name: r1.name, category: r1.category };
       mark('pick_recipe', r1.via === 'model' ? 'done' : 'fb', r1.via);
-      body('pick_recipe', '<span class="kv"><i>閰嶆柟</i> ' + esc(r1.name || '鈥?) +
-        ' 路 <i>鍒嗙被</i> ' + esc(r1.category || '鈥?) +
-        (r1.why ? ' 路 <i>鐞嗙敱</i> ' + esc(r1.why) : '') + '</span>');
+      body('pick_recipe', '<span class="kv"><i>配方</i> ' + esc(r1.name || '—') +
+        ' · <i>分类</i> ' + esc(r1.category || '—') +
+        (r1.why ? ' · <i>理由</i> ' + esc(r1.why) : '') + '</span>');
 
-      // 2 鎶戒富浣?      mark('extract_subject', 'run');
-      var r2 = await callStep({ step: 'extract_subject', idea: idea, mode: mode });
+      // 2 抽主体
+      mark('extract_subject', 'run');
+      var r2 = await callStep({ step: 'extract_subject', idea: idea, mode: mode, adult: $('#adultSel').value });
       state.tags = r2.tags || [];
       mark('extract_subject', r2.via === 'model' ? 'done' : 'fb', r2.via);
       var candCount = (r2.candidates || []).length;
       body('extract_subject',
         state.tags.map(function (t) { return '<span class="chip">' + esc(t) + '</span>'; }).join('') +
-        (candCount ? '<div class="kv" style="margin-top:5px"><i>璇嶅簱鍊欓€?/i> ' + candCount + ' 涓紝妯″瀷浠庝腑鎸戜簡 ' + state.tags.length + ' 涓?/div>' : ''));
+        (candCount ? '<div class="kv" style="margin-top:5px"><i>词库候选</i> ' + candCount + ' 个，模型从中挑了 ' + state.tags.length + ' 个' + (r2.adult ? ' · <i>含成人词维度</i>' : '') + '</div>' : ''));
 
-      // 3 闀滃ご鍏夌嚎
+      // 3 镜头光线
       mark('fill_details', 'run');
       var r3 = await callStep({ step: 'fill_details', idea: idea, tags: state.tags, mode: mode });
       state.camera = r3.camera; state.lighting = r3.lighting; state.composition = r3.composition;
       mark('fill_details', r3.via === 'model' ? 'done' : 'fb', r3.via);
       body('fill_details', ['camera', 'lighting', 'composition'].map(function (k) {
-        return '<span class="chip">' + esc(r3[k] || '鈥?) + '</span>';
+        return '<span class="chip">' + esc(r3[k] || '—') + '</span>';
       }).join(''));
 
-      // 4 璐熼潰
+      // 4 负面
       mark('negatives', 'run');
       var r4 = await callStep({ step: 'negatives', idea: idea, tags: state.tags, mode: mode });
       state.negative = r4.negative || [];
       mark('negatives', r4.via === 'model' ? 'done' : 'fb', r4.via);
       body('negatives', state.negative.map(function (t) { return '<span class="chip">' + esc(t) + '</span>'; }).join(''));
 
-      // 5 鎷兼帴锛堝甫 token 鍖洪棿锛?      mark('assemble', 'run');
+      // 5 拼接（带 token 区间）
+      mark('assemble', 'run');
       var tr = tokenRange();
       var r5 = await callStep({
         step: 'assemble',
@@ -354,27 +358,28 @@
         camera: state.camera,
         lighting: state.lighting,
         composition: state.composition,
-        negative: state.negative
+        negative: state.negative,
+        adult: $('#adultSel').value
       });
       state.prompt = r5.prompt || '';
       state.neg = r5.negative || '';
       mark('assemble', 'done', '');
       var used = r5.tokens != null ? r5.tokens : estTokens(state.prompt);
       var inRange = used >= tr.min && used <= tr.max;
-      body('assemble', '<span class="kv"><i>鍏?/i> ' + (r5.tagCount != null ? r5.tagCount : countTags(state.prompt)) + ' 涓?tag 路 <i>绾?/i> ' + used +
-        ' token <i>锛堢洰鏍?' + tr.min + '-' + tr.max + '锛?/i>' + (inRange ? ' 鉁? : '') +
-        (state.recipe.id ? ' 路 <i>鍩轰簬</i> ' + esc(state.recipe.name) : '') + '</span>');
+      body('assemble', '<span class="kv"><i>共</i> ' + (r5.tagCount != null ? r5.tagCount : countTags(state.prompt)) + ' 个 tag · <i>约</i> ' + used +
+        ' token <i>（目标 ' + tr.min + '-' + tr.max + '）</i>' + (inRange ? ' ✓' : '') +
+        (state.recipe.id ? ' · <i>基于</i> ' + esc(state.recipe.name) : '') + '</span>');
 
       renderOut();
     } catch (e) {
-      toast('鍑洪敊锛? + e.message);
+      toast('出错：' + e.message);
     } finally {
       btn.disabled = false;
     }
   }
 
   function countTags(s) { return (s || '').split(',').map(function (x) { return x.trim(); }).filter(Boolean).length; }
-  // 鍓嶇鍏滃簳浼扮畻锛堜笌 shim-workflow 鐨?estimateTokens 鍚屽彛寰勶級锛屼粎褰撳悗绔病杩斿洖 tokens 鏃剁敤
+  // 前端兜底估算（与 shim-workflow 的 estimateTokens 同口径），仅当后端没返回 tokens 时用
   function estTokens(s) {
     s = (s || '').trim(); if (!s) return 0;
     var t = 0;
@@ -391,14 +396,14 @@
   function renderOut() {
     $('#out').innerHTML =
       '<div class="out">' +
-        '<h4>鏈€缁堟彁绀鸿瘝 <span class="tk-stat">' + countTags(state.prompt) + ' tag 路 绾?' + estTokens(state.prompt) + ' token</span></h4>' +
+        '<h4>最终提示词 <span class="tk-stat">' + countTags(state.prompt) + ' tag · 约 ' + estTokens(state.prompt) + ' token</span></h4>' +
         '<pre id="outPrompt">' + esc(state.prompt) + '</pre>' +
-        '<h4>璐熼潰</h4>' +
+        '<h4>负面</h4>' +
         '<pre class="neg" id="outNeg">' + esc(state.neg) + '</pre>' +
         '<div class="btns">' +
-          '<button class="pri" id="btnGen" type="button">鐩存帴鍑哄浘</button>' +
-          '<button id="btnFill" type="button">濉叆琛ㄥ崟</button>' +
-          '<button id="btnCopyP" type="button">澶嶅埗鎻愮ず璇?/button>' +
+          '<button class="pri" id="btnGen" type="button">直接出图</button>' +
+          '<button id="btnFill" type="button">填入表单</button>' +
+          '<button id="btnCopyP" type="button">复制提示词</button>' +
         '</div>' +
       '</div>';
 
@@ -410,12 +415,12 @@
           negative: state.neg,
           withParams: false
         }, location.origin);
-        toast('宸插～鍏ュ嚭鍥捐〃鍗?);
+        toast('已填入出图表单');
       } else {
         localStorage.setItem('nai-studio-pending-inspect', JSON.stringify({
           type: 'nai-apply-inspect', prompt: state.prompt, negative: state.neg, withParams: false
         }));
-        toast('宸叉殏瀛橈紝鍥炲埌鍑哄浘椤电敓鏁?);
+        toast('已暂存，回到出图页生效');
       }
     };
     $('#btnCopyP').onclick = function () { copy(state.prompt + '\n\n[Negative]\n' + state.neg); };
@@ -423,7 +428,7 @@
     $('#btnGen').onclick = async function () {
       var btn = this;
       btn.disabled = true;
-      btn.textContent = '鎻愪氦涓€?;
+      btn.textContent = '提交中…';
       try {
         var r = await fetch('/api/jobs', {
           method: 'POST',
@@ -445,22 +450,22 @@
         });
         var d = await r.json().catch(function () { return {}; });
         if (!r.ok || d.ok === false) throw new Error(d.message || ('HTTP ' + r.status));
-        toast('宸叉彁浜わ紝绾?50 绉掑悗鍑虹幇鍦ㄤ綔鍝佸');
-        btn.textContent = '宸叉彁浜?;
+        toast('已提交，约 50 秒后出现在作品墙');
+        btn.textContent = '已提交';
       } catch (e) {
-        toast('鍑哄浘澶辫触锛? + e.message);
+        toast('出图失败：' + e.message);
         btn.disabled = false;
-        btn.textContent = '鐩存帴鍑哄浘';
+        btn.textContent = '直接出图';
       }
     };
   }
 
   function copy(t) {
     if (!t) return;
-    navigator.clipboard.writeText(t).then(function () { toast('宸插鍒?); }, function () {
+    navigator.clipboard.writeText(t).then(function () { toast('已复制'); }, function () {
       var ta = document.createElement('textarea');
       ta.value = t; document.body.appendChild(ta); ta.select();
-      document.execCommand('copy'); document.body.removeChild(ta); toast('宸插鍒?);
+      document.execCommand('copy'); document.body.removeChild(ta); toast('已复制');
     });
   }
 

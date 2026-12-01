@@ -96,7 +96,10 @@
     { key: 'clothing', label: '服装', kw: ['裙', '服', '衣', '袖', '帽', '袜', '装', '鞋'], min: 2, max: 4 },
     { key: 'pose', label: '姿势动作', kw: ['站', '坐', '看', '拿', '跪', '躺', '回头', '手'], min: 1, max: 3 },
     { key: 'background', label: '背景场景', kw: ['背景', '室内', '户外', '天空', '雨', '花', '树', '云', '海', '夜', '景'], min: 1, max: 2 },
-    { key: 'detail', label: '细节装饰', kw: ['饰品', '首饰', '项链', '耳环', '发饰', '蝴蝶结', '丝带', '眼泪', '泪'], min: 0, max: 2 }
+    { key: 'detail', label: '细节装饰', kw: ['饰品', '首饰', '项链', '耳环', '发饰', '蝴蝶结', '丝带', '眼泪', '泪'], min: 0, max: 2 },
+    // 成人维度：不靠中文关键词捞，而是按 data/vocab/adult.json 的名字表打标（见 markAdultTags）。
+    // 默认跟着描述走：描述里出现成人词才启用，也可以在页面强制开/关。
+    { key: 'adult', label: '成人', kw: [], min: 0, max: 2, adult: true }
   ];
 
   const CAMERA = ['close-up', 'upper body', 'cowboy shot', 'full body', 'from above', 'from below', 'from side', 'dutch angle'];
@@ -181,14 +184,18 @@
       .replace(/\s*\r?\n\s*/g, ', ').replace(/,\s*,/g, ',').trim();
   }
   /** 学到的结构：配方前 6 块 + 样本后 9 块，共 15 个权重块 */
-  function buildScaffold(basePrompt, v5, tokenMax) {
+  function buildScaffold(basePrompt, v5, tokenMax, opts) {
     if (tokenMax < 140) return '';
+    const adultOn = !!(opts && opts.adult);
+    // 关掉成人词时，样本模板里自带的成人块（如末块的 nsfw 词）也要拿掉
+    const isAdultTag = opts && typeof opts.isAdultTag === 'function' ? opts.isAdultTag : () => false;
     const blocks = [];
     const templates = v5 ? NAI_BLOCK_TEMPLATES_V5 : NAI_BLOCK_TEMPLATES_V4;
     // token 较低时只保留学到的关键块；默认 220-280 区间下 9 块全上
     const keep = tokenMax >= 220 ? templates.length : tokenMax >= 200 ? 6 : 3;
     for (const b of templates.slice(0, keep)) {
       const missing = b.tags.filter((t) =>
+        (adultOn || !isAdultTag(t)) &&
         !promptHasTag(basePrompt, t) && !blocks.some((s) => promptHasTag(s, t)));
       if (missing.length) blocks.push(fmtBlock(b.w, missing, v5));
     }
@@ -273,7 +280,10 @@
       if (isCharacterTag(v)) continue;
       const cn = v.t || '';
       if (!cn) continue;
+      // 成人词单独进 adult 桶，同时也进它字面对应的普通维度（开成人词时两边都能取到）
+      if (v.adult && index.adult.length < DIM_BUCKET_CAP) index.adult.push(v);
       for (const d of DIMENSIONS) {
+        if (d.adult) continue;
         const bucket = index[d.key];
         if (bucket.length >= DIM_BUCKET_CAP) continue;
         if (d.kw.some((k) => cn.includes(k))) bucket.push(v);
@@ -295,9 +305,10 @@
    *   2) 各维度通用高频 tag——描述没写这些维度时也保证有得挑
    * 这样候选池从原来的十几个扩到上百个，模型才可能挑出 NovelAI 规模的提示词。
    */
-  function retrieveTags(idea, vocab, limit = 160) {
+  function retrieveTags(idea, vocab, limit = 160, opts) {
     const list = Array.isArray(vocab) ? vocab : [];
     const text = String(idea || '').toLowerCase();
+    const adultOn = !!(opts && opts.adult);
     if (!list.length) return [];
 
     const grams = new Set();
@@ -311,6 +322,7 @@
 
     const hits = [];
     for (const v of list) {
+      if (v.adult && !adultOn) continue; // 没开成人词就当它不存在
       if (isCharacterTag(v)) continue;
       const cn = v.t || '';
       if (!cn) continue;
@@ -345,8 +357,10 @@
     // 第二层：按维度补通用高频 tag，直到 limit
     const index = buildDimIndex(list);
     for (const d of DIMENSIONS) {
+      if (d.adult && !adultOn) continue;
       const bucket = (index[d.key] || []).slice(0, Math.ceil(limit / DIMENSIONS.length) + 6);
       for (const v of bucket) {
+        if (v.adult && !adultOn) continue; // 复用的是同一个词库对象，这里也要挡一次
         if (seen.has(v.n)) continue;
         seen.add(v.n);
         out.push(v);
@@ -378,6 +392,49 @@
     return new Set((Array.isArray(vocab) ? vocab : []).map((v) => v.n));
   }
 
+  /* ---------------- 成人词开关 ----------------
+   *
+   * 名单来自 data/vocab/adult.json（由 scripts/build-adult-vocab.js 生成，
+   * 已排除未成年 / 强迫 / 近亲 / 猎奇词条）。词库加载后给命中的词打 v.adult 标记，
+   * 检索、候选、补齐三条链路都靠这个标记决定要不要放行。
+   */
+
+  /** 给词库打成人标记；返回真正打上的条数 */
+  function markAdultTags(vocab, names) {
+    const set = names instanceof Set ? names : new Set(Array.isArray(names) ? names : []);
+    let n = 0;
+    for (const v of (Array.isArray(vocab) ? vocab : [])) {
+      if (set.has(v.n)) { v.adult = true; n++; }
+    }
+    return n;
+  }
+
+  /** 描述里是否已经出现成人词（英文 tag 或中文译名）——auto 模式靠它判断 */
+  function detectAdult(idea, vocab) {
+    const text = String(idea || '').toLowerCase();
+    if (!text) return false;
+    const norm = normTag(text);
+    for (const v of (Array.isArray(vocab) ? vocab : [])) {
+      if (!v.adult) continue;
+      const n = normTag(v.n);
+      if (n.length >= 3 && norm.includes(n)) return true;
+      const t = String(v.t || '').trim();
+      if (t.length >= 2 && text.includes(t.toLowerCase())) return true;
+    }
+    return false;
+  }
+
+  /**
+   * 成人词模式：'auto'（默认，描述里出现才开） / 'on'（总是开） / 'off'（总是关）
+   * 不做额外的题材判断——开关只决定成人维度参不参与，其余规则和其他维度一样。
+   */
+  function adultEnabled(mode, idea, vocab) {
+    const m = String(mode || 'auto');
+    if (m === 'on') return true;
+    if (m === 'off') return false;
+    return detectAdult(idea, vocab);
+  }
+
   /* ---------------- 维度分组 / 兜底补齐 ---------------- */
 
   /** 按维度把候选分组展示给模型，让它知道每个维度「有词可选」 */
@@ -385,9 +442,12 @@
     const groups = {};
     for (const d of DIMENSIONS) groups[d.key] = [];
     for (const v of (Array.isArray(cands) ? cands : [])) {
+      // 成人词只进 adult 组：避免同一批词把服装/姿势维度也占满
+      if (v.adult) { groups.adult.push(v); continue; }
       const cn = v.t || '';
       let assigned = false;
       for (const d of DIMENSIONS) {
+        if (d.adult) continue;
         if (d.kw.some((k) => cn.includes(k))) { groups[d.key].push(v); assigned = true; }
       }
       if (!assigned) (groups.extra || (groups.extra = [])).push(v);
@@ -546,7 +606,7 @@
         : ['masterpiece', 'best quality', 'very aesthetic', 'absurdres', 'highres'],
       v5
     );
-    const scaffold = buildScaffold(basePrompt, v5, tMax);
+    const scaffold = buildScaffold(basePrompt, v5, tMax, { adult: !!opt.adult, isAdultTag: opt.isAdultTag });
 
     // 固定部分（权重块 + 镜头/光线/构图）先算 token，tag 预算 = 目标区间 - 固定部分
     const fixed = [basePrompt, scaffold];
@@ -562,12 +622,15 @@
 
     // 普通 tag 目标按样本中位 52；只在「确实不够」时才去拉词库候选（检索不便宜）
     let cands = Array.isArray(opt.cands) ? opt.cands : [];
+    const adultOn = !!opt.adult;
+    if (!adultOn) cands = cands.filter((v) => !(v && v.adult));
     const shortOfTags = () =>
       estimateTokens(tags.join(', ')) < tagTarget || tags.length < NAI_LEARNED.tags.typical - 15;
     if (!cands.length && shortOfTags() && typeof opt.retrieve === 'function') {
       try {
         const need = Math.max(mode.limit, Math.ceil(tagTarget / 2) + 60, 180);
-        cands = opt.retrieve(opt.idea, Math.min(700, need)) || [];
+        cands = opt.retrieve(opt.idea, Math.min(700, need), adultOn) || [];
+        if (!adultOn) cands = cands.filter((v) => !(v && v.adult));
       } catch {
         cands = [];
       }
@@ -585,7 +648,7 @@
     // 九段式重排：人数性别 → 外观 → 服装 → 动作表情 → 环境 → 细节 → 镜头。
     // 22 张样本里 100% 是「权重块在前、普通 tag 在后」，顺序即优先级。
     const groups = candidatesByDimension(cands.length ? cands : tags.map((n) => ({ n, t: n })));
-    const orderKeys = ['subject', 'hair', 'eyes', 'expression', 'clothing', 'pose', 'background', 'detail'];
+    const orderKeys = ['subject', 'hair', 'eyes', 'expression', 'clothing', 'pose', 'background', 'detail', 'adult'];
     const ordered = [];
     const used = new Set();
     for (const key of orderKeys) {
@@ -661,6 +724,9 @@
     retrieveTags,
     validateTags,
     buildVocabSet,
+    markAdultTags,
+    detectAdult,
+    adultEnabled,
     candidatesByDimension,
     fillByDimension,
     estimateTokens,

@@ -208,6 +208,11 @@
         <option value="nai-diffusion-4-5-full">V4.5</option>
         <option value="nai-diffusion-5-full">V5</option>
       </select>
+      <select id="adultSel" title="成人词维度：默认跟随描述（描述里出现成人词才启用）">
+        <option value="auto">成人词·跟随描述</option>
+        <option value="on">成人词·总是启用</option>
+        <option value="off">成人词·关闭</option>
+      </select>
       <span id="tokenStat"></span>
     </div>
     <div class="token-sliders">
@@ -233,7 +238,7 @@
     { key: 'negatives', label: '配负面词' },
     { key: 'assemble', label: '拼接成提示词' }
   ];
-  var state = { recipe: null, tags: [], camera: '', lighting: '', composition: '', negative: [], prompt: '', neg: '', tokens: 0, tagCount: 0, weightedBlocks: 0 };
+  var state = { recipe: null, tags: [], camera: '', lighting: '', composition: '', negative: [], prompt: '', neg: '', tokens: 0, tagCount: 0, weightedBlocks: 0, adult: false };
   var mode = 'strict';
   var MODE_HINTS = {
     strict: '贴着你的描述来，但按 NovelAI 常规把画面填满',
@@ -319,7 +324,7 @@
     btn.disabled = true;
     $('#out').innerHTML = '';
     buildUI();
-    state = { recipe: null, tags: [], camera: '', lighting: '', composition: '', negative: [], prompt: '', neg: '', tokens: 0, tagCount: 0, weightedBlocks: 0 };
+    state = { recipe: null, tags: [], camera: '', lighting: '', composition: '', negative: [], prompt: '', neg: '', tokens: 0, tagCount: 0, weightedBlocks: 0, adult: false };
     $('#tokenStat').textContent = '';
 
     try {
@@ -334,13 +339,14 @@
 
       // 2 抽主体
       mark('extract_subject', 'run');
-      var r2 = await callStep({ step: 'extract_subject', idea: idea, mode: mode });
+      var r2 = await callStep({ step: 'extract_subject', idea: idea, mode: mode, adult: $('#adultSel').value });
       state.tags = r2.tags || [];
+      state.adult = !!r2.adult;
       mark('extract_subject', r2.via === 'model' ? 'done' : 'fb', r2.via);
       var candCount = (r2.candidates || []).length;
       body('extract_subject',
         state.tags.map(function (t) { return '<span class="chip">' + esc(t) + '</span>'; }).join('') +
-        (candCount ? '<div class="kv" style="margin-top:5px"><i>词库候选</i> ' + candCount + ' 个，模型从中挑了 ' + state.tags.length + ' 个</div>' : ''));
+        (candCount ? '<div class="kv" style="margin-top:5px"><i>词库候选</i> ' + candCount + ' 个，模型从中挑了 ' + state.tags.length + ' 个' + (state.adult ? ' · <i>含成人词维度</i>' : '') + '</div>' : ''));
 
       // 3 镜头光线
       mark('fill_details', 'run');
@@ -371,6 +377,7 @@
         composition: state.composition,
         negative: state.negative,
         model: $('#modelVer').value,
+        adult: $('#adultSel').value,
         mode: mode,
         tokenMin: TK_MIN,
         tokenMax: TK_MAX

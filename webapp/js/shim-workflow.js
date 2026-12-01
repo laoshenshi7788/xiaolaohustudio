@@ -37,7 +37,7 @@
   const {
     MODES, NAI_LEARNED, DIMENSIONS, CAMERA, LIGHTING, COMPOSITION, NEGATIVE_POOL,
     asArray, clean, retrieveTags, buildVocabSet, validateTags, candidatesByDimension,
-    dropConflicts, fillByDimension, assemble
+    dropConflicts, fillByDimension, assemble, markAdultTags, adultEnabled
   } = CORE;
 
   /* ---------------- 配置 ---------------- */
@@ -164,6 +164,27 @@
 
   let VOCAB = null;
   let VOCAB_LOADING = null;
+  let ADULT_SET = new Set();
+  /** 成人词名单单独一份，加载失败就只是不开成人维度，不影响其余维度 */
+  async function loadAdult(vocab) {
+    try {
+      const r = await realFetch('data/vocab/adult.json', { cache: 'force-cache' });
+      if (!r.ok) return vocab;
+      const j = await r.json();
+      ADULT_SET = new Set((j && j.allowed) || []);
+      markAdultTags(vocab, ADULT_SET);
+    } catch (e) {
+      /* 没名单就不启用成人维度 */
+    }
+    return vocab;
+  }
+
+  /** tag 是否属于成人词（下划线/空格两种写法都认），给权重块脚手架过滤用 */
+  function isAdultTag(t) {
+    if (!ADULT_SET.size) return false;
+    const n = String(t || '').trim().toLowerCase();
+    return ADULT_SET.has(n.replace(/\s+/g, '_')) || ADULT_SET.has(n.replace(/_/g, ' '));
+  }
   async function loadVocab() {
     if (VOCAB) return VOCAB;
     if (!VOCAB_LOADING) {
@@ -172,7 +193,10 @@
           if (!r.ok) throw new Error('词库加载失败：HTTP ' + r.status);
           return r.json();
         })
-        .then((items) => { VOCAB = Array.isArray(items) ? items : []; return VOCAB; })
+        .then((items) => {
+          VOCAB = Array.isArray(items) ? items : [];
+          return loadAdult(VOCAB);
+        })
         .catch((e) => { VOCAB_LOADING = null; throw e; });
     }
     return VOCAB_LOADING;
@@ -180,8 +204,13 @@
 
 
   /** 检索交给共享内核：桌面版和网页版用同一份打分规则 */
-  async function retrieve(idea, limit) {
-    return retrieveTags(idea, await loadVocab(), limit);
+  async function retrieve(idea, limit, adult) {
+    return retrieveTags(idea, await loadVocab(), limit, { adult: !!adult });
+  }
+
+  /** auto/on/off → 本次是否启用成人维度 */
+  async function wantAdult(mode, idea) {
+    return adultEnabled(mode, idea, await loadVocab());
   }
 
   let VOCAB_SET = null;
@@ -251,10 +280,10 @@
 
   /* ---------------- 步骤 2：抽主体 ---------------- */
 
-  async function stepExtractSubject(idea, mode = 'strict') {
+  async function stepExtractSubject(idea, mode = 'strict', adult = false) {
     const m = MODES[mode] || MODES.strict;
     let cands = [];
-    try { cands = await retrieve(idea, m.limit); } catch { /* 词库没加载就走兜底 */ }
+    try { cands = await retrieve(idea, m.limit, adult); } catch { /* 词库没加载就走兜底 */ }
     if (!cands.length) {
       return { data: { tags: ['best quality', 'highly detailed'], candidates: [], source: 'empty', mode }, via: 'fallback' };
     }
@@ -274,12 +303,13 @@
       `本次模式——${m.hint}`,
       `挑 ${coreMin}-${coreMax} 个最贴切的核心 tag；程序会按维度补到约 ${NAI_LEARNED.tags.typical} 个 tag / ${NAI_LEARNED.tokens.typical} token。`,
       '按维度覆盖：主体、发型发色、眼睛、表情、服装、姿势动作、背景场景——每个维度都选一两个，不要只堆同一类。',
+      adult ? '本次允许成人向 tag：候选里的【成人】维度按画面需要挑选，和其他维度同等对待。' : '',
       '规则：',
       '1. 必须从「候选」里原样复制 tag，这些是确认存在的。',
       '2. 描述里提到的优先选；描述没写的维度（如发色、眼睛、服装），按画面合理补上。',
       '3. 只输出 tag 名，不要句子、不要解释、不要中文、不要编号。',
       '只输出 JSON：{"tags":["tag1","tag2",...]}'
-    ].join('\n');
+    ].filter(Boolean).join('\n');
     const user = `描述：${idea}\n\n候选（按维度，tag(中文)）：\n${list}`;
     const brief = cands.slice(0, 32).map((v) => ({ n: v.n, t: v.t }));
 
@@ -375,8 +405,9 @@
     const recipe = RECIPES.find((r) => r.id === b.recipeId) || null;
     let vocab = [];
     try { vocab = await loadVocab(); } catch { /* 词库不可用就不补 */ }
+    const adult = adultEnabled(b.adult, idea, vocab);
     // 拼接规则（15 个权重块 / token 区间 / 九段式排序）全在共享内核里
-    return assemble({
+    const out = assemble({
       tags: b.tags,
       recipe,
       model: mdl,
@@ -384,12 +415,15 @@
       tokenMax: b.tokenMax,
       mode: b.mode,
       idea,
+      adult,
+      isAdultTag,
       camera: b.camera,
       lighting: b.lighting,
       composition: b.composition,
       negative: b.negative,
-      retrieve: (q, limit) => retrieveTags(q, vocab, limit)
+      retrieve: (q, limit, wantAdultTags) => retrieveTags(q, vocab, limit, { adult: !!wantAdultTags })
     });
+    return { ...out, adult };
   }
 
   /* ---------------- 路由 ---------------- */
@@ -403,17 +437,20 @@
     const step = String(b.step || '');
     const idea = String(b.idea || '').slice(0, 800);
     const mode = MODES[String(b.mode || '')] ? String(b.mode) : 'strict';
+    const adultMode = ['auto', 'on', 'off'].includes(String(b.adult || '')) ? String(b.adult) : 'auto';
+    let adult = false;
+    try { adult = await wantAdult(adultMode, idea); } catch { adult = adultMode === 'on'; }
     const tags = asArray(b.tags).map(clean).filter(Boolean).slice(0, 60);
 
     try {
       let out;
       if (step === 'pick_recipe') out = await stepPickRecipe(idea);
-      else if (step === 'extract_subject') out = await stepExtractSubject(idea, mode);
+      else if (step === 'extract_subject') out = await stepExtractSubject(idea, mode, adult);
       else if (step === 'fill_details') out = await stepFillDetails(tags, idea, mode);
       else if (step === 'negatives') out = await stepNegatives(tags, idea, mode, b.model);
-      else if (step === 'assemble') return ok(await stepAssemble(b, idea));
+      else if (step === 'assemble') return ok(await stepAssemble({ ...b, adult: adultMode }, idea));
       else return bad(400, `未知步骤：${step}`);
-      return ok({ ...out.data, via: out.via });
+      return ok({ ...out.data, via: out.via, adult });
     } catch (e) {
       return bad(500, String(e && e.message || e));
     }
@@ -425,6 +462,15 @@
       min: 32, max: 512,
       defaultMin: NAI_LEARNED.tokens.min, defaultMax: NAI_LEARNED.tokens.max,
       note: '从 22 张 NovelAI 原图学到：常规约 240-260 token / 90-100 tag（V4.5 中位 252，V5 中位 237）。上限 512，浏览器为近似估算。'
+    },
+    adult: {
+      default: 'auto',
+      modes: [
+        { key: 'auto', label: '跟随描述' },
+        { key: 'on', label: '总是启用' },
+        { key: 'off', label: '关闭' }
+      ],
+      note: '成人词名单见 data/vocab/adult.json（已排除未成年/强迫/近亲/猎奇）；开关只决定成人维度参不参与，其他规则不变。'
     },
     steps: [
       { key: 'pick_recipe', label: '选画风配方' },

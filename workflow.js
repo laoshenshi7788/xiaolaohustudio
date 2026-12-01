@@ -31,6 +31,8 @@ const {
   clean,
   retrieveTags,
   buildVocabSet,
+  markAdultTags,
+  adultEnabled,
   validateTags,
   candidatesByDimension,
   dropConflicts,
@@ -53,6 +55,28 @@ module.exports = function registerWorkflow(app, ctx) {
   /* ---------------- 词库（工作流的地基） ---------------- */
 
   let VOCAB = null;
+  let ADULT_NAMES = null;
+
+  /** 成人词名单（data/vocab/adult.json 的 allowed），读不到就当空名单 */
+  function adultNames() {
+    if (ADULT_NAMES) return ADULT_NAMES;
+    try {
+      const j = JSON.parse(fs.readFileSync(path.join(DATA_DIR, 'vocab', 'adult.json'), 'utf8'));
+      ADULT_NAMES = new Set(j.allowed || []);
+    } catch (e) {
+      ADULT_NAMES = new Set();
+    }
+    return ADULT_NAMES;
+  }
+
+  /** tag 是否属于成人词（下划线/空格两种写法都认），给权重块脚手架过滤用 */
+  function isAdultTag(t) {
+    const set = adultNames();
+    if (!set.size) return false;
+    const n = String(t || '').trim().toLowerCase();
+    return set.has(n.replace(/\s+/g, '_')) || set.has(n.replace(/_/g, ' '));
+  }
+
   function loadVocab() {
     if (VOCAB) return VOCAB;
     try {
@@ -61,6 +85,8 @@ module.exports = function registerWorkflow(app, ctx) {
     } catch (e) {
       VOCAB = [];
     }
+    // 成人词名单：给词库打标记，检索/候选/补齐靠这个标记放行
+    if (VOCAB.length && adultNames().size) markAdultTags(VOCAB, adultNames());
     return VOCAB;
   }
 
@@ -71,8 +97,13 @@ module.exports = function registerWorkflow(app, ctx) {
   }
 
   /** 检索交给共享内核，桌面端只负责同步读词库 */
-  function retrieve(idea, limit) {
-    return retrieveTags(idea, loadVocab(), limit);
+  function retrieve(idea, limit, adult) {
+    return retrieveTags(idea, loadVocab(), limit, { adult: !!adult });
+  }
+
+  /** auto/on/off → 本次是否启用成人维度 */
+  function wantAdult(mode, idea) {
+    return adultEnabled(mode, idea, loadVocab());
   }
 
   /* ---------------- LLM 调用 ---------------- */
@@ -246,12 +277,12 @@ module.exports = function registerWorkflow(app, ctx) {
 
   /* ---------------- 步骤 2：抽主体 ---------------- */
 
-  async function stepExtractSubject(idea, mode = 'strict') {
+  async function stepExtractSubject(idea, mode = 'strict', adult = false) {
     const m = MODES[mode] || MODES.strict;
     // 先从词库检索候选，再让模型从中挑选——模型没有创作权，只有选择权
     let cands = [];
     try {
-      cands = retrieve(idea, m.limit);
+      cands = retrieve(idea, m.limit, adult);
     } catch (e) {
       /* 词库没加载就走兜底 */
     }
@@ -273,12 +304,13 @@ module.exports = function registerWorkflow(app, ctx) {
       `本次模式——${m.hint}`,
       `挑 ${coreMin}-${coreMax} 个最贴切的核心 tag；程序会按维度补到约 ${NAI_LEARNED.tags.typical} 个 tag / ${NAI_LEARNED.tokens.typical} token。`,
       '按维度覆盖：主体、发型发色、眼睛、表情、服装、姿势动作、背景场景——每个维度都选一两个，不要只堆同一类。',
+      adult ? '本次允许成人向 tag：候选里的【成人】维度按画面需要挑选，和其他维度同等对待。' : '',
       '规则：',
       '1. 必须从「候选」里原样复制 tag，这些是确认存在的。',
       '2. 描述里提到的优先选；描述没写的维度（如发色、眼睛、服装），按画面合理补上。',
       '3. 只输出 tag 名，不要句子、不要解释、不要中文、不要编号。',
       '只输出 JSON：{"tags":["tag1","tag2",...]}'
-    ].join('\n');
+    ].filter(Boolean).join('\n');
     const user = `描述：${idea}\n\n候选（按维度，tag(中文)）：\n${list}`;
     const brief = cands.slice(0, 32).map((v) => ({ n: v.n, t: v.t }));
 
@@ -379,6 +411,7 @@ module.exports = function registerWorkflow(app, ctx) {
   function stepAssemble(b, idea) {
     const mdl = normalizeModel(b.model);
     const recipe = RECIPES.find((r) => r.id === b.recipeId) || null;
+    const adult = wantAdult(b.adult, idea);
     return CORE.assemble({
       tags: b.tags,
       recipe,
@@ -387,6 +420,8 @@ module.exports = function registerWorkflow(app, ctx) {
       tokenMax: b.tokenMax,
       mode: b.mode,
       idea,
+      adult,
+      isAdultTag,
       camera: b.camera,
       lighting: b.lighting,
       composition: b.composition,
@@ -402,20 +437,23 @@ module.exports = function registerWorkflow(app, ctx) {
     const step = String(b.step || '');
     const idea = String(b.idea || '').slice(0, 800);
     const mode = MODES[String(b.mode || '')] ? String(b.mode) : 'strict';
+    const adultMode = ['auto', 'on', 'off'].includes(String(b.adult || '')) ? String(b.adult) : 'auto';
+    const adult = wantAdult(adultMode, idea);
     const tags = asArray(b.tags).map(clean).filter(Boolean).slice(0, 60);
 
     try {
       if (step === 'assemble') {
         // 纯本地拼接，不调模型
-        return ok(res, stepAssemble(b, idea));
+        const out = stepAssemble({ ...b, adult: adultMode }, idea);
+        return ok(res, { ...out, adult });
       }
       let out;
       if (step === 'pick_recipe') out = await stepPickRecipe(idea);
-      else if (step === 'extract_subject') out = await stepExtractSubject(idea, mode);
+      else if (step === 'extract_subject') out = await stepExtractSubject(idea, mode, adult);
       else if (step === 'fill_details') out = await stepFillDetails(tags, idea, mode);
       else if (step === 'negatives') out = await stepNegatives(tags, idea, mode, b.model);
       else return bad(res, 400, `未知步骤：${step}`);
-      ok(res, { ...out.data, via: out.via });
+      ok(res, { ...out.data, via: out.via, adult });
     } catch (e) {
       bad(res, 500, e.message);
     }
@@ -436,6 +474,15 @@ module.exports = function registerWorkflow(app, ctx) {
         note: '从 22 张 NovelAI 原图学到：常规约 240-260 token / 90-100 tag（V4.5 中位 252，V5 中位 237）。上限 512，为近似估算。'
       },
       learned: NAI_LEARNED,
+      adult: {
+        default: 'auto',
+        modes: [
+          { key: 'auto', label: '跟随描述' },
+          { key: 'on', label: '总是启用' },
+          { key: 'off', label: '关闭' }
+        ],
+        note: '成人词名单见 data/vocab/adult.json（已排除未成年/强迫/近亲/猎奇）；开关只决定成人维度参不参与，其他规则不变。'
+      },
       steps: [
         { key: 'pick_recipe', label: '选画风配方' },
         { key: 'extract_subject', label: '抽主体 tag' },
