@@ -1,5 +1,12 @@
 # 小老虎studio · 纯前端网页版
 
+线上地址：https://xiaolaohu-web.pages.dev
+完整使用说明见 `../nai-studio/docs/交付说明.md`。
+
+## 提示词工作流
+
+`js/shim-workflow.js` 在浏览器内实现 `POST /api/workflow/step` 与 `GET /api/workflow/options`：五步链（选配方 / 抽主体 / 定镜头 / 配负面 / 拼接），token 区间 32–512，按 22 张 NovelAI 样本学到 15 个权重块结构，V4.5 / V5 权重语法自动切换。
+
 ## 数据类页面（词库 / 画师库 / 配方 / 灵感）
 
 由 `js/shim-data.js`（依赖公共契约层 `js/shim-base.js`）在浏览器内本地实现 `/api/vocab/*`、`/api/artists*`、`/api/recipes*` 端点，响应结构与桌面版 `server.js` 逐字段一致。页面脚本加载顺序：`shim-base.js → shim-data.js → lib-bundle.js → 页面内联脚本`。
@@ -38,4 +45,5 @@
 
 - 词库 JSON 每次页面刷新重新加载（内存缓存不跨页面刷新；如需持久可后续加 IndexedDB）
 - 画师「校验」在无法直连 Danbooru 的网络环境会失败（桌面版走本机代理则可用）
-- 灵感页封面为纯渐变占位（网页版无本地 cover-*.png 文件）
+- 灵感页封面为 `images/cover-*.webp`（520px / q74，约 0.5 MB）；没有封面的配方回退渐变
+- `POST /api/vision-tags` 仍返回 501：网页版没有后端视觉模型

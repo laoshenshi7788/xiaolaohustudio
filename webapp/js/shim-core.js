@@ -820,7 +820,7 @@
 
       const file = `img-${Date.now()}-${imgSeq++}.png`;
       await idb.putImage(file, blob, {
-        prompt: payload.input,
+        prompt: p.prompt,
         model: p.model,
         seed,
         createdAt: Date.now(),

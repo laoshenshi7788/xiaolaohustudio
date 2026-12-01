@@ -1,10 +1,15 @@
 # 小老虎studio
 
-NovelAI 本地出图工作站：画师串配方 + 节流队列 + 内置词库 + 图片逆向 + 对话助手。
+NovelAI 本地出图工作站：画师串配方 + 节流队列 + 内置词库 + 图片逆向 + 对话助手 + 五步提示词工作流。
 
-打包成单个 exe，双击即用，不需要装 Node、不需要开命令行窗口。
+打包成单个 exe，双击即用，不需要装 Node、不需要开命令行窗口；同时提供纯前端网页版，数据全部留在浏览器本地。
 
 ![版本](https://img.shields.io/badge/version-1.0.0-d8a95f) ![平台](https://img.shields.io/badge/platform-Windows-lightgrey) ![许可](https://img.shields.io/badge/license-MIT-blue)
+
+- 网页版：https://xiaolaohu-web.pages.dev
+- 使用说明：`使用说明.md`
+- 交付说明：`docs/交付说明.md`
+- 未完成清单：`docs/未完成清单.md`
 
 ---
 
@@ -15,6 +20,13 @@ NovelAI 本地出图工作站：画师串配方 + 节流队列 + 内置词库 + 
 - 画师串预设 + 手动微调，实时看到最终提示词
 - 节流队列：自动按 NovelAI 的速率限制排队，开多少张都不用盯着
 - 实时作品墙，点击看大图、参数、种子
+- 多后端：NovelAI 官方 / SD WebUI / ComfyUI / OpenAI 兼容图像接口，设置里切换
+
+**工作流**
+- 五步链：选配方 → 抽主体 → 定镜头 → 配负面 → 拼接
+- 三种模式：遵循 / 发散 / 简洁
+- token 区间 32–512，默认 220–280；按 22 张样本学到 15 个权重块结构
+- V4.5 / V5 权重语法自动切换
 
 **素材**
 - 内置 danbooru 词库 49,856 条（10 大类 / 131 子类），支持搜索、分类浏览、提示词模板
@@ -55,6 +67,16 @@ node server.js
 ```
 
 默认监听 `http://127.0.0.1:7788`。
+
+### 方式三：网页版
+
+打开 https://xiaolaohu-web.pages.dev 即用；Key、配置、图片全部存在浏览器 `localStorage` / `IndexedDB`，服务器不采集、不存储。换设备用「数据」页导出 / 导入 ZIP。
+
+网页版源码在 `webapp/`，可直接部署到任意静态服务器：
+
+```bash
+npx wrangler pages deploy webapp --project-name=xiaolaohu-web --branch=main
+```
 
 ---
 
@@ -151,7 +173,8 @@ nai-studio/
 - 请遵守 [NovelAI 服务条款](https://novelai.net/terms)：仅限个人使用，禁止转售、共享令牌、绕过限速
 - 出图速度受官方速率限制，默认间隔 50 秒是保守值，不要调太低
 - 国内网络环境必须先有可用代理，否则一切功能都连不上
-- 仅支持 Windows（打包依赖 Node SEA）
+- 桌面版仅支持 Windows（打包依赖 Node SEA）；网页版跨平台，但部分桌面接口不可用
+- exe 未做代码签名，首次运行可能被 SmartScreen 提示「未知发布者」
 
 ## 许可
 
