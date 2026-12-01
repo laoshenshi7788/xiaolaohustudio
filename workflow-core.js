@@ -191,9 +191,10 @@
   /** 学到的结构：配方前 6 块 + 样本后 9 块，共 15 个权重块 */
   function buildScaffold(basePrompt, v5, tokenMax, opts) {
     if (tokenMax < 140) return '';
-    const adultOn = !!(opts && opts.adult);
+    const optsB = opts || {};
+    const adultOn = !!optsB.adult;
     // 关掉成人词时，样本模板里自带的成人块（如末块的 nsfw 词）也要拿掉
-    const isAdultTag = opts && typeof opts.isAdultTag === 'function' ? opts.isAdultTag : () => false;
+    const isAdultTag = typeof optsB.isAdultTag === 'function' ? optsB.isAdultTag : () => false;
 
     const templates = v5 ? NAI_BLOCK_TEMPLATES_V5 : NAI_BLOCK_TEMPLATES_V4;
     const detailBlocks = v5 ? DETAIL_BLOCKS_V5 : DETAIL_BLOCKS_V4;
@@ -215,16 +216,20 @@
 
     // token 较低时只保留学到的关键块；默认 220-280 区间下 9 块全上
     const keep = tokenMax >= 220 ? templates.length : tokenMax >= 200 ? 6 : 3;
+    const budget0 = Number.isFinite(optsB.budget) ? optsB.budget : (tokenMax >= 220 ? 9 : 0);
     for (const b of templates.slice(0, keep)) {
+      if (tokenMax >= 220 && blocks.length >= budget0) break;
       if (b.tags.some((t) => SAMPLE_ARTIST_BLOCK.test(t)) && recipeHasArtist) continue;
       if (b.w === 5 && b.tags.some((t) => /quality|aesthetic/i.test(t)) && recipeHasQuality) continue;
       push(b);
     }
 
     // 跳过了样本专属块之后块数会变少，用通用细节块补回结构厚度（不再塞死样本画师名）
-    const wantBlocks = tokenMax >= 220 ? NAI_LEARNED.blocks.total - 6 : 0;
+    // 目标块数 = 15 − 配方已有块数（没传就按样本常见的 6 块算）
+    const budget = budget0;
+    const keepInBudget = tokenMax >= 220 ? Math.max(0, budget) : 0;
     for (const b of detailBlocks) {
-      if (blocks.length >= wantBlocks) break;
+      if (blocks.length >= keepInBudget) break;
       push(b);
     }
     return blocks.join(', ');
@@ -644,7 +649,13 @@
         : ['masterpiece', 'best quality', 'very aesthetic', 'absurdres', 'highres'],
       v5
     );
-    const scaffold = buildScaffold(basePrompt, v5, tMax, { adult: adultOn, isAdultTag: opt.isAdultTag });
+    // 样本里是 15 个权重块；配方自己带的块先数出来，脚手架只补差额，避免总块数超到 20
+    const recipeBlocks = countWeighted(basePrompt, v5).blocks;
+    const scaffold = buildScaffold(basePrompt, v5, tMax, {
+      adult: adultOn,
+      isAdultTag: opt.isAdultTag,
+      budget: Math.max(0, NAI_LEARNED.blocks.total - (recipeBlocks || 6))
+    });
 
     // 固定部分（权重块 + 镜头/光线/构图）先算 token，tag 预算 = 目标区间 - 固定部分
     const fixed = [basePrompt, scaffold];

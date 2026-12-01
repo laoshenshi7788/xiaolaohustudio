@@ -353,17 +353,21 @@
         (candCount ? '<div class="kv" style="margin-top:5px"><i>词库候选</i> ' + candCount + ' 个，模型从中挑了 ' + state.tags.length + ' 个' + (state.adult ? ' · <i>含成人词维度</i>' : '') + '</div>' : ''));
 
       // 3 镜头光线
+      // 3+4 并行：定镜头和配负面都只依赖 tags，串行会白等一个模型往返
       mark('fill_details', 'run');
-      var r3 = await callStep({ step: 'fill_details', idea: idea, tags: state.tags, mode: mode });
+      mark('negatives', 'run');
+      var both = await Promise.all([
+        callStep({ step: 'fill_details', idea: idea, tags: state.tags, mode: mode }),
+        callStep({ step: 'negatives', idea: idea, tags: state.tags, mode: mode })
+      ]);
+      var r3 = both[0];
+      var r4 = both[1];
       state.camera = r3.camera; state.lighting = r3.lighting; state.composition = r3.composition;
       mark('fill_details', r3.via === 'model' ? 'done' : 'fb', r3.via);
       body('fill_details', ['camera', 'lighting', 'composition'].map(function (k) {
         return '<span class="chip">' + esc(r3[k] || '—') + '</span>';
       }).join(''));
-
-      // 4 负面
-      mark('negatives', 'run');
-      var r4 = await callStep({ step: 'negatives', idea: idea, tags: state.tags, mode: mode });
+      // 4 负面（结果来自上面的并行请求）
       state.negative = r4.negative || [];
       mark('negatives', r4.via === 'model' ? 'done' : 'fb', r4.via);
       body('negatives', state.negative.map(function (t) { return '<span class="chip">' + esc(t) + '</span>'; }).join(''));
