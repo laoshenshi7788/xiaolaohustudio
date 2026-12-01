@@ -1597,29 +1597,54 @@ function bindEvents() {
   $('#btnTestLlm').addEventListener('click', testLlm);
   $('#btnFetchModels').addEventListener('click', fetchLlmModels);
 
-  // 一键接本机 1235：填地址 → 拉模型列表 → 按名字分出通用模型与打标模型
+  // 接本地模型：不假设端口和模型名，依次探测常见入口
+  const LOCAL_CANDIDATES = ['http://localhost:1234/v1', 'http://localhost:1235/v1', 'http://localhost:11434/v1', 'http://127.0.0.1:1234/v1'];
+
+  /** 探测本地接口，返回第一个回得出模型列表的地址 */
+  async function probeLocalEndpoint() {
+    for (const base of LOCAL_CANDIDATES) {
+      try {
+        const ctrl = new AbortController();
+        const timer = setTimeout(() => ctrl.abort(), 2500);
+        const r = await fetch(base.replace(/\/+$/, '') + '/models', { signal: ctrl.signal });
+        clearTimeout(timer);
+        if (!r.ok) continue;
+        const d = await r.json();
+        const list = (d.data || d.models || []).map((x) => x && (x.id || x.name)).filter(Boolean);
+        if (list.length) return { base, models: list };
+      } catch (e) {
+        /* 这个端口没有服务，试下一个 */
+      }
+    }
+    return null;
+  }
+
   async function autoLocalLlm() {
-    $('#llmBaseUrl').value = 'http://localhost:1235/v1';
+    const hint = $('#autoLocalHint');
+    if (hint) hint.textContent = '正在探测本地接口（1234 / 1235 / 11434）…';
+    const found = await probeLocalEndpoint();
+    if (!found) {
+      if (hint) hint.textContent = '没探测到本地模型接口。确认 LM Studio / Ollama 已启动并开了 CORS，或手动填地址（LM Studio 一般 http://localhost:1234/v1，Ollama 是 http://localhost:11434/v1）。';
+      return;
+    }
+    $('#llmBaseUrl').value = found.base;
     $('#llmEnabled').checked = true;
     await saveSettings(true);
     await fetchLlmModels();
     const ids = [...$('#llmModelList').options].map((o) => o.value).filter(Boolean);
-    const isTagger = (id) => /booru|tagger|tag[-_ ]?model/i.test(id);
-    const isEmbed = (id) => /embed|rerank/i.test(id);
+    const isTagger = (id) => /booru|tagger|danbooru|tag[-_ ]?model|wd14/i.test(id);
+    const isEmbed = (id) => /embed|rerank|bge|gte/i.test(id);
+    const isChat = (id) => /instruct|chat|gemma|qwen|llama|mistral|deepseek|phi|yi/i.test(id);
     const tagger = ids.find(isTagger) || '';
-    const chat = ids.find((id) => !isTagger(id) && !isEmbed(id)) || '';
+    const pool = ids.filter((id) => !isTagger(id) && !isEmbed(id));
+    const chat = pool.find(isChat) || pool[0] || '';
     if (chat) $('#llmModel').value = chat;
-    if (tagger) $('#llmTaggerModel').value = tagger;
-    $('#llmStrict').checked = true;
-    $('#llmFast').checked = true;
+    if ($('#llmTaggerModel')) $('#llmTaggerModel').value = tagger;
+    if ($('#llmStrict')) $('#llmStrict').checked = true;
+    if ($('#llmFast')) $('#llmFast').checked = true;
     await saveSettings(true);
-    const hint = $('#autoLocalHint');
-    if (hint) {
-      hint.textContent = tagger
-        ? '已配好：通用 ' + (chat || '—') + ' / 打标 ' + tagger + '。可以去工作流页直接跑。'
-        : '已配好接口与通用模型 ' + (chat || '—') + '，但列表里没找到打标模型（名字含 booru/tagger），可手动填。';
-    }
-    if (typeof toast === 'function') toast('已接上本机 1235');
+    if (hint) hint.textContent = '已接上 ' + found.base + ' → 通用 ' + (chat || '—') + (tagger ? ' / 打标 ' + tagger : ' / 没有打标模型，抽词就用通用模型') + '（共 ' + ids.length + ' 个模型）';
+    if (typeof toast === 'function') toast('已接上 ' + found.base);
   }
   if ($('#btnAutoLocal')) $('#btnAutoLocal').addEventListener('click', autoLocalLlm);
   $('#backendSelect').addEventListener('change', () => {

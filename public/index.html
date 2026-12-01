@@ -475,7 +475,7 @@
         <div class="llm-actions">
           <button class="btn tiny" id="btnFetchModels" type="button">拉取模型</button>
           <button class="btn tiny" id="btnTestLlm" type="button">测试连接</button>
-          <button class="btn tiny primary" id="btnAutoLocal" type="button">接本机 1235（一键配好）</button>
+          <button class="btn tiny primary" id="btnAutoLocal" type="button">接本地模型（自动探测）</button>
           <span class="key-status" id="llmStatus"></span>
         </div>
         <label class="check">
@@ -486,7 +486,7 @@
           <input id="llmFast" type="checkbox" checked />
           <span>镜头 / 负面不调模型（更快，配打标模型时建议开）</span>
         </label>
-        <p class="micro" id="autoLocalHint">点上面的「接本机 1235」会填好接口地址，并自动从 <code>/v1/models</code> 里挑出通用模型和打标模型。</p>
+        <p class="micro" id="autoLocalHint">点「接本地模型」会依次探测 1234 / 1235 / 11434，连上哪个用哪个，并从它的 <code>/v1/models</code> 里挑通用模型与打标模型</p>
         <div class="llm-diag" id="llmDiag" hidden></div>
         <p class="micro">
           <b>这里配的是接口，不是专属模型。</b>选 BiOS 后点「拉取模型」，
