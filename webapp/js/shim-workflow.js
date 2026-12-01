@@ -31,18 +31,35 @@
 
   const MODES = {
     strict: {
-      label: '遵循', limit: 30, min: 5, max: 8,
-      hint: '严格遵循描述：只挑描述里明确出现或直接暗示的 tag，不要加任何修饰、氛围、情绪词。'
+      label: '遵循', limit: 160, min: 18, max: 26,
+      hint: '贴着描述来，但按 NovelAI 常规把画面填满：主体之外，发型、发色、眼睛、表情、服装、姿势、背景各选贴切的 tag，不生造描述里没有的设定。'
     },
     expand: {
-      label: '发散', limit: 60, min: 10, max: 18,
-      hint: '在描述基础上适度发散：除了描述里的内容，再补充氛围、环境、光线质感、情绪相关的 tag，让画面更完整。'
+      label: '发散', limit: 260, min: 30, max: 42,
+      hint: '在描述基础上充分发散：补齐外貌、服装细节、动作、场景、光线氛围、构图，达到 NovelAI 常见的完整提示词规模（30-40 个 tag）。'
     },
     simple: {
-      label: '简洁', limit: 20, min: 4, max: 6,
-      hint: '只保留最核心的主体 tag，越少越好，不要装饰词、不要氛围词、不要多余细节。'
+      label: '简洁', limit: 60, min: 10, max: 15,
+      hint: '只保留核心 tag，但仍覆盖主体、发型、眼睛、服装、姿势这几个基本维度，不要堆氛围词。'
     }
   };
+
+  /**
+   * NovelAI 一条完整提示词会覆盖的维度。词库按热度排序，用中文名关键词
+   * 就能从 49856 条里捞出该维度最常用的 tag。
+   * 这是关键：描述里没写「黑长直 / 蓝眼睛 / 校服」时，模型不该因此无词可选——
+   * 这些维度照样要有候选，由模型（或兜底）按画面补上。
+   */
+  const DIMENSIONS = [
+    { key: 'subject', label: '主体', kw: ['女孩', '男孩', '少女', '少年', '女性', '男性', '女孩', '独', '一个', '两个'], min: 1, max: 3 },
+    { key: 'hair', label: '发型发色', kw: ['发', '马尾', '刘海'], min: 2, max: 4 },
+    { key: 'eyes', label: '眼睛', kw: ['眼'], min: 1, max: 2 },
+    { key: 'expression', label: '表情', kw: ['笑', '脸红', '表情', '哭', '嘴'], min: 1, max: 2 },
+    { key: 'clothing', label: '服装', kw: ['裙', '服', '衣', '袖', '帽', '袜', '装', '鞋'], min: 2, max: 4 },
+    { key: 'pose', label: '姿势动作', kw: ['站', '坐', '看', '拿', '跪', '躺', '回头', '手'], min: 1, max: 3 },
+    { key: 'background', label: '背景场景', kw: ['背景', '室内', '户外', '天空', '雨', '花', '树', '云', '海', '夜', '景'], min: 1, max: 2 },
+    { key: 'detail', label: '细节装饰', kw: ['饰品', '首饰', '项链', '耳环', '发饰', '蝴蝶结', '丝带', '眼泪', '泪'], min: 0, max: 2 }
+  ];
 
   const CAMERA = ['close-up', 'upper body', 'cowboy shot', 'full body', 'from above', 'from below', 'from side', 'dutch angle'];
   const LIGHTING = ['soft lighting', 'cinematic lighting', 'rim light', 'backlighting', 'golden hour', 'moody lighting', 'studio lighting', 'dramatic shadows'];
@@ -57,11 +74,18 @@
   const asArray = (v) => (Array.isArray(v) ? v : typeof v === 'string' ? v.split(/[,，\n]/) : []);
   const clean = (v) => String(v || '').trim().toLowerCase().replace(/^[*\-\d.\s]+/, '');
 
+  /** 词库是 danbooru 全量（含成人标签），工作流默认不产出这些 */
+  const NSFW_RE = /(?:^|_)(nude|nipples?|penis|pussy|vaginal|vagina|clitoris|cum|cumdrip|pubic_hair|testicles?|erection|areola|sex|sexual|masturbation|anal|oral|bondage|rape|futanari|genital|spread|ahegao|after_sex|sex_toy)(?:_|$)/i;
+  const isNsfw = (tag) => NSFW_RE.test(String(tag || ''));
+
   /** 小模型常见的自相矛盾 tag：[保留, 丢弃]——长发优先于短发等 */
   const CONFLICTS = [
     ['long_hair', 'short_hair'], ['very_long_hair', 'short_hair'],
-    ['looking_back', 'looking_at_viewer'], ['closed_eyes', 'open_eyes'],
-    ['sitting', 'standing'], ['night', 'day']
+    ['looking_back', 'looking_at_viewer'], ['looking_back', 'looking_at_another'],
+    ['looking_at_viewer', 'looking_at_another'], ['looking_at_viewer', 'looking_to_the_side'],
+    ['closed_eyes', 'open_eyes'], ['closed_eyes', 'one_eye_closed'],
+    ['sitting', 'standing'], ['night', 'day'],
+    ['smile', 'expressionless'], ['smile', 'frown'], ['closed_mouth', 'open_mouth']
   ];
   function dropConflicts(tags) {
     const has = new Set(tags);
@@ -69,7 +93,14 @@
     for (const [keep, lose] of CONFLICTS) {
       if (has.has(keep) && has.has(lose)) drop.add(lose);
     }
-    return tags.filter((t) => !drop.has(t));
+    // 同族保留先出现的那个（描述里提到的通常排在前面），并过滤成人标签
+    const kept = [];
+    for (const t of tags) {
+      if (drop.has(t) || isNsfw(t)) continue;
+      if (kept.some((k) => sameFamily(k, t))) continue;
+      kept.push(t);
+    }
+    return kept;
   }
 
   /* ---------------- 配置 ---------------- */
@@ -148,16 +179,22 @@
       stream: false
     };
 
-    const variants = [
-      { ...baseBody, reasoning_effort: 'none' },                                  // 本地推理模型最优
-      { ...baseBody, response_format: { type: 'json_object' }, reasoning_effort: 'none' }, // OpenAI 兼容
-      { ...baseBody }                                                             // 裸接口兜底
-    ];
+    const isLocal = /^https?:\/\/(localhost|127\.0\.0\.1|\[::1\])/i.test(base);
+    // 本地 12B 模型单次要 40s+：给 90s 超时，且去掉会被拒的 json_object 变体，
+    // 只保留「关思考」和「裸请求」两发，避免慢模型被误判超时后白等两轮。
+    const variants = isLocal
+      ? [{ ...baseBody, reasoning_effort: 'none' }, { ...baseBody }]
+      : [
+          { ...baseBody, reasoning_effort: 'none' },
+          { ...baseBody, response_format: { type: 'json_object' }, reasoning_effort: 'none' },
+          { ...baseBody }
+        ];
+    const timeoutMs = isLocal ? 90000 : 45000;
 
     let lastErr = null;
     for (const body of variants) {
       const ctrl = new AbortController();
-      const timer = setTimeout(() => ctrl.abort(), 45000);
+      const timer = setTimeout(() => ctrl.abort(), timeoutMs);
       try {
         const r = await realFetch(url, {
           method: 'POST', headers, body: JSON.stringify(body), signal: ctrl.signal
@@ -175,7 +212,7 @@
         if (parsed) return parsed;
         lastErr = new Error('模型没有返回可解析的 JSON');
       } catch (e) {
-        if (e && e.name === 'AbortError') lastErr = new Error('模型响应超时（45 秒）');
+        if (e && e.name === 'AbortError') lastErr = new Error(`模型响应超时（${Math.round(timeoutMs / 1000)} 秒）`);
         else if (/Failed to fetch/i.test(String(e && e.message))) {
           lastErr = new Error(`无法连接 ${url}（跨域或被拒绝）。${localCorsHint(url)}`);
         } else lastErr = e;
@@ -212,10 +249,42 @@
 
   const STOP_CHARS = new Set('的了是在和与一个这个那些里中上下着过又还就很非常为被把让使'.split(''));
 
-  async function retrieveTags(idea, limit = 40) {
+  /** 词库按热度排好了，每个维度取前 N 个通用高频 tag 建索引（只建一次） */
+  let DIM_INDEX = null;
+  function dimIndex() {
+    if (DIM_INDEX) return DIM_INDEX;
+    DIM_INDEX = {};
+    for (const d of DIMENSIONS) DIM_INDEX[d.key] = [];
+    for (const v of VOCAB) {
+      if (isCharacterTag(v)) continue;
+      if (isNsfw(v.n)) continue;
+      const cn = v.t || '';
+      if (!cn) continue;
+      for (const d of DIMENSIONS) {
+        const bucket = DIM_INDEX[d.key];
+        if (bucket.length >= 22) continue; // 每维度最多 22 个候选，够模型挑
+        if (d.kw.some((k) => cn.includes(k))) bucket.push(v);
+      }
+    }
+    return DIM_INDEX;
+  }
+
+  /** 每个维度取 top n 个 tag（避开与已选重复的） */
+  function dimensionTags(dimKey, n) {
+    const bucket = (dimIndex()[dimKey] || []);
+    return bucket.slice(0, n);
+  }
+
+  /**
+   * 检索候选：两层
+   *   1) 描述字面命中（score 3/2/1）——最贴切，排前面
+   *   2) 各维度通用高频 tag——描述没写这些维度时也保证有得挑
+   * 这样候选池从原来的十几个扩到上百个，模型才可能挑出 NovelAI 规模的提示词。
+   */
+  async function retrieveTags(idea, limit = 160) {
     const vocab = await loadVocab();
     const text = String(idea || '').toLowerCase();
-    if (!text || !vocab.length) return [];
+    if (!vocab.length) return [];
 
     const grams = new Set();
     for (let n = 2; n <= 4; n++) {
@@ -229,6 +298,7 @@
     const hits = [];
     for (const v of vocab) {
       if (isCharacterTag(v)) continue;
+      if (isNsfw(v.n)) continue;
       const cn = v.t || '';
       if (!cn) continue;
       const hot = v.h || 0;
@@ -251,12 +321,22 @@
     const seen = new Set();
     const out = [];
     let weak = 0;
+    // 第一层：字面命中
     for (const { v, score } of hits) {
-      if (score === 1) { if (weak >= 15) continue; weak++; }
+      if (score === 1) { if (weak >= 25) continue; weak++; }
       if (seen.has(v.n)) continue;
       seen.add(v.n);
       out.push(v);
-      if (out.length >= limit) break;
+      if (out.length >= Math.ceil(limit * 0.45)) break;
+    }
+    // 第二层：按维度补通用高频 tag，直到 limit
+    for (const d of DIMENSIONS) {
+      for (const v of dimensionTags(d.key, Math.ceil(limit / DIMENSIONS.length) + 6)) {
+        if (seen.has(v.n)) continue;
+        seen.add(v.n);
+        out.push(v);
+        if (out.length >= limit) return out;
+      }
     }
     return out;
   }
@@ -341,6 +421,63 @@
 
   /* ---------------- 步骤 2：抽主体 ---------------- */
 
+  /** 按维度把候选分组展示给模型，让它知道每个维度「有词可选」 */
+  function candidatesByDimension(cands) {
+    const groups = {};
+    for (const d of DIMENSIONS) groups[d.key] = [];
+    for (const v of cands) {
+      const cn = v.t || '';
+      let assigned = false;
+      for (const d of DIMENSIONS) {
+        if (d.kw.some((k) => cn.includes(k))) { groups[d.key].push(v); assigned = true; }
+      }
+      if (!assigned) (groups.extra || (groups.extra = [])).push(v);
+    }
+    return groups;
+  }
+
+  /** 同族互斥：兜底时不该给一个画面补 5 种发色 / 2 套服装 / 3 种人数 */
+  function sameFamily(a, b) {
+    const families = [
+      /^(black|blonde|blue|brown|red|white|pink|grey|gray|purple|green|orange|silver|multicolored)_hair$/,
+      /^(blue|red|green|brown|purple|yellow|pink|black|white)_eyes$/,
+      /^(1girl|2girls|3girls|4girls|1boy|2boys|3boys|multiple_girls|multiple_boys|solo|male_focus|female_focus)$/,
+      /^(standing|sitting|kneeling|lying|walking|running|crouching)$/,
+      /^(hanfu|kimono|dress|skirt|school_uniform|cheongsam|yukata|suit|armor|hoodie|sweater|shirt|blouse|t-shirt| vest)$/,
+      /^\w+_background$/,
+      /^(smile|grin|light_smile|smirk|closed_mouth|open_mouth|expressionless|blush|light_blush)$/
+    ];
+    return families.some((re) => re.test(a) && re.test(b));
+  }
+
+  /**
+   * 程序兜底：模型挑少了，按维度均衡补到下限。
+   * 每轮每维度最多补 1 个，且避开同族冲突，防止「5 种发色 + 3 种人数」这种脏结果。
+   */
+  function fillByDimension(tags, cands, m) {
+    const out = [...tags];
+    const groups = candidatesByDimension(cands);
+    const order = [...DIMENSIONS.map((d) => d.key), 'extra'];
+    let round = 0;
+    while (out.length < m.min && round < 12) {
+      let added = false;
+      for (const key of order) {
+        if (out.length >= m.min) break;
+        const bucket = groups[key] || [];
+        for (const v of bucket) {
+          if (out.includes(v.n)) continue;
+          if (out.some((t) => sameFamily(t, v.n))) continue;
+          out.push(v.n);
+          added = true;
+          break; // 每轮每个维度只补一个，保证均衡
+        }
+      }
+      if (!added) break;
+      round++;
+    }
+    return out.slice(0, m.max);
+  }
+
   async function stepExtractSubject(idea, mode = 'strict') {
     const m = MODES[mode] || MODES.strict;
     let cands = [];
@@ -348,45 +485,56 @@
     if (!cands.length) {
       return { data: { tags: ['best quality', 'highly detailed'], candidates: [], source: 'empty', mode }, via: 'fallback' };
     }
-    const list = cands.map((v) => `${v.n} | ${v.t}`).join('\n');
+
+    const groups = candidatesByDimension(cands);
+    // 每维度只展示 12 个候选：够挑即可，太长会把小模型的 max_tokens 烧在重复 token 上
+    const list = DIMENSIONS
+      .map((d) => `【${d.label}】${(groups[d.key] || []).slice(0, 12).map((v) => `${v.n}(${v.t})`).join(' ')}`)
+      .filter((s) => !s.endsWith('】'))
+      .join('\n');
+    // 让模型挑 12-16 个「最贴切的核心 tag」即可，剩余数量由程序按维度补齐。
+    // 本地小模型输出 30+ tag 的 JSON 容易超时（45s）或中途截断，核心 tag 短输出更稳。
+    const coreMax = Math.min(m.max, 16);
+    const coreMin = Math.min(m.min, 12);
     const system = [
-      '你是 Danbooru 标注员，只做一件事：为描述挑选 tag。',
+      '你是 Danbooru 标注员，为描述挑选 tag，产出 NovelAI 风格的提示词。',
       `本次模式——${m.hint}`,
-      `挑 ${m.min}-${m.max} 个。`,
+      `挑 ${coreMin}-${coreMax} 个最贴切的核心 tag。`,
+      '按维度覆盖：主体、发型发色、眼睛、表情、服装、姿势动作、背景场景——每个维度都选一两个，不要只堆同一类。',
       '规则：',
-      '1. 优先从「候选」里原样复制，这些是确认存在的 tag。',
-      '2. 如果描述里有候选没覆盖的重要元素（时间、地点、人数、服装类型），可以补充你确定真实存在的 danbooru 英文 tag，但拼写必须标准，否则会被丢弃。',
-      '3. 不要输出句子、不要解释、不要中文。',
-      '只输出 JSON：{"tags":["tag1","tag2"]}'
+      '1. 必须从「候选」里原样复制 tag，这些是确认存在的。',
+      '2. 描述里提到的优先选；描述没写的维度（如发色、眼睛、服装），按画面合理补上。',
+      '3. 只输出 tag 名，不要句子、不要解释、不要中文、不要编号。',
+      '只输出 JSON：{"tags":["tag1","tag2",...]}'
     ].join('\n');
-    const user = `描述：${idea}\n\n候选（tag | 中文）：\n${list}`;
-    const brief = cands.slice(0, 24).map((v) => ({ n: v.n, t: v.t }));
+    const user = `描述：${idea}\n\n候选（按维度，tag(中文)）：\n${list}`;
+    const brief = cands.slice(0, 32).map((v) => ({ n: v.n, t: v.t }));
 
     try {
-      const j = await llmJSON(system, user, 400);
+      // 只让模型吐核心 tag（12-16 个），max_tokens 给 400 足够，避免长输出超时
+      const j = await llmJSON(system, user, Math.ceil(coreMax * 12) + 180);
       const allowed = new Set(cands.map((v) => v.n));
       const picked = asArray(j.tags).map(clean).filter(Boolean);
       const fromCands = picked.filter((t) => allowed.has(t));
       const extra = await validateTags(picked.filter((t) => !allowed.has(t)));
       let tags = [...new Set([...fromCands, ...extra])];
-      if (tags.length < m.min) {
-        for (const v of cands) {
-          if (tags.length >= m.min) break;
-          if (!tags.includes(v.n)) tags.push(v.n);
-        }
-      }
-      // 兜底补进来的 tag 也可能冲突，所以过滤放在最后一步
+      // 先过滤冲突再补，补进来的可能又冲突，最后再过滤一次
+      tags = dropConflicts(tags);
+      const beforeFill = tags.length;
+      tags = fillByDimension(tags, cands, m);
       tags = dropConflicts(tags).slice(0, m.max);
       if (tags.length) {
         return {
-          data: { tags, candidates: brief, source: 'vocab', mode, added: extra.length },
+          data: { tags, candidates: brief, source: 'vocab', mode, added: extra.length, filled: tags.length - beforeFill },
           via: 'model'
         };
       }
     } catch { /* 落到兜底 */ }
 
+    // 兜底也按维度均衡挑，别直接 slice 词库前 N 个（会混入 6+girls 之类弱匹配）
+    let tags = fillByDimension([], cands, m);
     return {
-      data: { tags: cands.slice(0, m.max).map((v) => v.n), candidates: brief, source: 'vocab', mode },
+      data: { tags: dropConflicts(tags).slice(0, m.max), candidates: brief, source: 'vocab', mode },
       via: 'fallback'
     };
   }
@@ -452,7 +600,7 @@
   function stepAssemble(b) {
     const mdl = normalizeModel(b.model);
     const recipe = RECIPES.find((r) => r.id === b.recipeId) || null;
-    const tags = asArray(b.tags).map(clean).filter(Boolean).slice(0, 20);
+    const tags = asArray(b.tags).map(clean).filter(Boolean).slice(0, 60);
     const parts = [];
     const recipePrompt = recipe && recipe.prompt
       ? String(recipe.prompt).replace(/\s*\r?\n\s*/g, ', ').replace(/,\s*,/g, ',').trim()
@@ -485,7 +633,7 @@
     const step = String(b.step || '');
     const idea = String(b.idea || '').slice(0, 800);
     const mode = MODES[String(b.mode || '')] ? String(b.mode) : 'strict';
-    const tags = asArray(b.tags).map(clean).filter(Boolean).slice(0, 20);
+    const tags = asArray(b.tags).map(clean).filter(Boolean).slice(0, 60);
 
     try {
       let out;

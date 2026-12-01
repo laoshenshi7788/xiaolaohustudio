@@ -203,11 +203,11 @@
   var state = { recipe: null, tags: [], camera: '', lighting: '', composition: '', negative: [], prompt: '', neg: '' };
   var mode = 'strict';
   var MODE_HINTS = {
-    strict: '贴着你的描述来，不额外加戏',
-    expand: '在你说的基础上补氛围、环境、情绪',
-    simple: '只留最核心的主体，越少越好'
+    strict: '贴合描述，按 NovelAI 常规把画面填满',
+    expand: '充分发散，补齐外貌/服装/场景/氛围',
+    simple: '只留核心，但仍覆盖基本维度'
   };
-  var MODE_TAGS = { strict: '5-8 个', expand: '10-18 个', simple: '4-6 个' };
+  var MODE_TAGS = { strict: '18-26 个', expand: '30-42 个', simple: '10-15 个' };
 
   document.querySelectorAll('.modes button').forEach(function (b) {
     b.addEventListener('click', function () {
