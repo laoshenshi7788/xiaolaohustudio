@@ -45,6 +45,22 @@
   };
 
   /**
+   * 从 st-chatu8-media-2026-12-01.zip 的 22 张 NovelAI 原图 tEXt 元数据统计得到：
+   *   - 正向 tag 57-109（中位 95），其中权重 tag 21-44（绝大多数 44）、普通 tag 27-65（中位 52）
+   *   - 权重块 7-15（绝大多数 15），权重中位 1.5、常用 0.3/0.6/0.8/1.5/3/5，反风格块 -2 ~ -4
+   *   - 估算 token 167-275（中位 246；V4.5 中位 252，V5 中位 237）
+   *   - 100% 有质量词权重块、95% 有画师权重块、82% 有风格权重块、100% 权重块在前普通 tag 在后
+   *   - 负面词固定 17 条 / 约 34 token，与 quality-presets 的 heavy UCP 完全一致
+   * 因此工作流默认目标定为 220-280 token / 约 95 tag，而不是原来偏短的 150-350 随意区间。
+   */
+  const NAI_LEARNED = {
+    tokens: { min: 220, max: 280, typical: 246 },
+    tags: { min: 57, max: 109, typical: 95, plainTypical: 52 },
+    weighted: { blocks: 15, tags: 44 },
+    negatives: 17
+  };
+
+  /**
    * NovelAI 一条完整提示词会覆盖的维度。词库按热度排序，用中文名关键词
    * 就能从 49856 条里捞出该维度最常用的 tag。
    * 这是关键：描述里没写「黑长直 / 蓝眼睛 / 校服」时，模型不该因此无词可选——
@@ -71,8 +87,55 @@
     'displeasing', 'very displeasing', 'bad face', 'deformed', 'mutated', 'ugly'
   ];
 
+  /**
+   * 学到的权重脚手架：质量块之后、普通 tag 之前，补 1.2-2.5 权重的细节块，
+   * 并加一个 -4 的反风格块。成人向权重块一律不学。
+   */
+  const DETAIL_BLOCKS_V4 = [
+    { w: 1.2, tags: ['8k', '4k', 'highres', 'ultra-detailed'] },
+    { w: 1.3, tags: ['hyperdetailed_skin', 'highly_detailed_skin', 'intricate_details', 'finely_detailed_features', 'illustration'] },
+    { w: 2.5, tags: ['highly_detailed_texture', 'sharp_focus', 'perfect_anatomy', 'detailed_eyes'] }
+  ];
+  const DETAIL_BLOCKS_V5 = [
+    { w: 1.2, tags: ['8k', '4k', 'highres', 'ultra detailed'] },
+    { w: 1.3, tags: ['hyperdetailed skin', 'highly detailed skin', 'intricate details', 'finely detailed features', 'illustration'] },
+    { w: 2.5, tags: ['highly detailed texture', 'sharp focus', 'perfect anatomy', 'detailed eyes'] }
+  ];
+
   const asArray = (v) => (Array.isArray(v) ? v : typeof v === 'string' ? v.split(/[,，\n]/) : []);
   const clean = (v) => String(v || '').trim().toLowerCase().replace(/^[*\-\d.\s]+/, '');
+
+  const isV5Model = (m) => /^nai-diffusion-5/.test(String(m || ''));
+  const normTag = (t) => String(t || '').trim().toLowerCase().replace(/[\s_]+/g, ' ');
+  function promptHasTag(prompt, tag) {
+    const t = normTag(tag);
+    return !!t && normTag(prompt).includes(t);
+  }
+  /** 按版本输出权重语法：V5 用 1.5:tag，V4.5 用 1.5::tag:: */
+  function fmtBlock(weight, tags, v5) {
+    const body = tags.join(', ');
+    return v5 ? `${weight}:${body}` : `${weight}::${body}::`;
+  }
+  /** V5 配方走 promptV5（单冒号权重），V4.5 走 prompt（双冒号权重） */
+  function recipePromptFor(recipe, v5) {
+    if (!recipe) return '';
+    return String((v5 && recipe.promptV5 ? recipe.promptV5 : recipe.prompt) || '')
+      .replace(/\s*\r?\n\s*/g, ', ').replace(/,\s*,/g, ',').trim();
+  }
+  /** 学到的结构：配方权重块 + 细节权重块 + 反风格块（只保留能安全复用的部分） */
+  function buildScaffold(basePrompt, v5, tokenMax) {
+    if (tokenMax < 140) return '';
+    const blocks = [];
+    for (const b of (v5 ? DETAIL_BLOCKS_V5 : DETAIL_BLOCKS_V4)) {
+      const missing = b.tags.filter((t) =>
+        !promptHasTag(basePrompt, t) && !blocks.some((s) => promptHasTag(s, t)));
+      if (missing.length) blocks.push(fmtBlock(b.w, missing, v5));
+    }
+    if (tokenMax >= 200 && !/artist collaboration/i.test(basePrompt)) {
+      blocks.push(fmtBlock(-4, ['artist collaboration'], v5));
+    }
+    return blocks.join(', ');
+  }
 
   /** 词库是 danbooru 全量（含成人标签），工作流默认不产出这些 */
   const NSFW_RE = /(?:^|_)(nude|nipples?|penis|pussy|vaginal|vagina|clitoris|cum|cumdrip|pubic_hair|testicles?|erection|areola|sex|sexual|masturbation|anal|oral|bondage|rape|futanari|genital|spread|ahegao|after_sex|sex_toy)(?:_|$)/i;
@@ -449,8 +512,8 @@
     if (isNsfw(n)) return false;
     if (/[()（）]/.test(n)) return false;                       // 带括号的角色名
     if (/\d\+\s*(girls?|boys?)|^\d+(girls?|boys?|others?)$|1other|other_girl/.test(n)) return false;
-    if (/(demon|magical|fox|monster|animal|cat_|dog_|shark_|inkling|arthropod|wolf_|bunny|girl|boy|man|woman|female|male|furry|kemono|bishounen|minigirl|on_top|sandwich|femdom|underwear|panties|bra|nude|topless|mature|milf|pervert|orgasm|ejaculation|penetrat|futa|swimwear|swimsuit)/.test(n)) return false;
-    if (/(cum|sex|rape|bondage|gore|blood|one-eyed|gotoh|akiyama|nakano|hirasawa|takamachi|tainaka|kinomoto|kyubey|testarossa|nishizumi)/.test(n)) return false;
+    if (/(demon|magical|fox|monster|animal|cat_|dog_|shark_|inkling|arthropod|wolf_|bunny|girl|boy|man|woman|female|male|furry|kemono|bishounen|minigirl|on_top|sandwich|femdom|underwear|lingerie|panties|bra|nude|topless|mature|milf|pervert|orgasm|ejaculation|penetrat|futa|swimwear|swimsuit)/.test(n)) return false;
+    if (/(cum|sex|rape|bondage|gore|blood|one-eyed|undress|undressing|gotoh|akiyama|nakano|hirasawa|takamachi|tainaka|kinomoto|kyubey|testarossa|nishizumi)/.test(n)) return false;
     // 身体异常 / 视力辅助类：补齐时不该凭空多出第三只眼、眼罩、义眼
     if (/(third_eye|eyepatch|one_eye|missing_eye|extra_eye|prosthetic|mechanical|cybernetic|scar|wound|injury|amputee)/.test(n)) return false;
     return true;
@@ -521,8 +584,9 @@
     const system = [
       '你是 Danbooru 标注员，为描述挑选 tag，产出 NovelAI 风格的提示词。',
       `本次模式——${m.hint}`,
-      `挑 ${coreMin}-${coreMax} 个最贴切的核心 tag。`,
+      `挑 ${coreMin}-${coreMax} 个最贴切的核心 tag；程序会按维度补到约 ${NAI_LEARNED.tags.typical} 个 tag / ${NAI_LEARNED.tokens.typical} token。`,
       '按维度覆盖：主体、发型发色、眼睛、表情、服装、姿势动作、背景场景——每个维度都选一两个，不要只堆同一类。',
+      '不要输出成人 tag、角色名、异常人数或身体异常 tag；这些会被程序过滤掉。',
       '规则：',
       '1. 必须从「候选」里原样复制 tag，这些是确认存在的。',
       '2. 描述里提到的优先选；描述没写的维度（如发色、眼睛、服装），按画面合理补上。',
@@ -630,12 +694,22 @@
     const s = String(prompt || '').trim();
     if (!s) return 0;
     let tokens = 0;
-    // 权重数字：1.55:: / -3:: 这类，数字部分约 1-2 token，:: 各 1 token
-    const weightNums = s.match(/-?\d+(?:\.\d+)?(?=\s*::)/g) || [];
-    tokens += weightNums.reduce((n, w) => n + (w.includes('.') ? 2 : 1), 0);
+    // V4.5 权重：1.55:: / -3:: —— 数字约 1-2 token，:: 算 1 token
+    for (const m of s.matchAll(/-?\d+(?:\.\d+)?(?=\s*::)/g)) {
+      tokens += m[0].includes('.') ? 2 : 1;
+    }
     tokens += (s.match(/::/g) || []).length;
-    // 去掉权重语法后按逗号切 tag
-    const body = s.replace(/-?\d+(?:\.\d+)?\s*::/g, ' ').replace(/::/g, ' ');
+    // V5 权重：1.55:tag / 5:best quality —— 数字 + 单冒号各算 token。
+    // 只匹配「数字开头」的冒号，不会把 artist:nobusawa 这种 tag 内冒号算进去。
+    for (const m of s.matchAll(/(?:^|[,\s])(-?\d+(?:\.\d+)?)(?=\s*:(?!:))/g)) {
+      tokens += m[1].includes('.') ? 2 : 1;
+      tokens += 1;
+    }
+    // 去掉两种权重语法后按逗号切 tag
+    const body = s
+      .replace(/-?\d+(?:\.\d+)?\s*::/g, ' ')
+      .replace(/::/g, ' ')
+      .replace(/(^|[,\s])-?\d+(?:\.\d+)?\s*:(?!:)/g, '$1');
     for (const raw of body.split(',')) {
       const t = raw.trim();
       if (!t) continue;
@@ -653,12 +727,13 @@
    * 按 token 预算裁/补 tag。目标由 token 数驱动，不设死 tag 上限——
    * 一个 tag 平均约 2 token，要撑到 300 token 需要 100+ tag，这是 NovelAI 长提示词的常态。
    */
-  function fitTagsToTokens(tags, min, max, cands, m) {
+  function fitTagsToTokens(tags, min, max, cands, m, minTags = 0) {
     let out = [...tags];
     // 超上限：从后往前裁（保留前面的核心 tag）
     while (out.length && estimateTokens(out.join(', ')) > max) out.pop();
-    // 低于下限：按维度均衡补，直到 token 达标或候选耗尽
-    if (estimateTokens(out.join(', ')) < min) {
+    const needMore = () => estimateTokens(out.join(', ')) < min || (minTags > 0 && out.length < minTags);
+    // 低于下限 / tag 数不足：按维度均衡补，直到 token 达标或候选耗尽
+    if (needMore()) {
       const seen = new Set(out);
       const groups = candidatesByDimension(cands);
       // 候选不够时，放宽同族限制再补一轮（长提示词允许同维度多 tag）
@@ -670,20 +745,20 @@
       ];
       for (const allow of rounds) {
         let guard = 0;
-        while (estimateTokens(out.join(', ')) < min && guard++ < 400) {
+        while (needMore() && estimateTokens(out.join(', ')) < max && guard++ < 500) {
           let added = false;
           for (const key of [...DIMENSIONS.map((d) => d.key), 'extra']) {
             for (const v of (groups[key] || [])) {
-              if (estimateTokens(out.join(', ')) >= min) break;
+              if (!needMore() || estimateTokens(out.join(', ')) >= max) break;
               if (seen.has(v.n) || !isSafeFillTag(v.n, key)) continue;
               if (!allow(v.n)) continue;
               out.push(v.n); seen.add(v.n); added = true;
             }
-            if (estimateTokens(out.join(', ')) >= min) break;
+            if (!needMore() || estimateTokens(out.join(', ')) >= max) break;
           }
           if (!added) break;
         }
-        if (estimateTokens(out.join(', ')) >= min) break;
+        if (!needMore() || estimateTokens(out.join(', ')) >= max) break;
       }
     }
     return out;
@@ -693,41 +768,50 @@
 
   async function stepAssemble(b, idea) {
     const mdl = normalizeModel(b.model);
+    const v5 = isV5Model(mdl);
     const recipe = RECIPES.find((r) => r.id === b.recipeId) || null;
-    let tags = asArray(b.tags).map(clean).filter(Boolean).slice(0, 80);
+    let tags = asArray(b.tags).map(clean).filter(Boolean).slice(0, 120);
 
-    // token 区间：钳制到 [32, 512]（NovelAI V4.5 上限 512，V5 更高但这里保守）
-    const tMin = Math.max(32, Math.min(512, Number(b.tokenMin) || 150));
-    const tMax = Math.max(tMin, Math.min(512, Number(b.tokenMax) || 350));
+    // token 区间：钳制到 [32, 512]。默认值改为从 22 张 NAI 原图学到的 220-280。
+    const tMin = Math.max(32, Math.min(512, Number(b.tokenMin) || NAI_LEARNED.tokens.min));
+    const tMax = Math.max(tMin, Math.min(512, Number(b.tokenMax) || NAI_LEARNED.tokens.max));
     const mode = MODES[String(b.mode || '')] || MODES.strict;
 
-    // 先算固定部分（质量词 + 配方串 + 镜头/光线/构图）占的 token
-    const recipePrompt = recipe && recipe.prompt
-      ? String(recipe.prompt).replace(/\s*\r?\n\s*/g, ', ').replace(/,\s*,/g, ',').trim()
-      : '';
-    const hasQuality = /very aesthetic|best quality|amazing quality/i.test(recipePrompt);
-    const fixed = [];
-    if (!hasQuality) fixed.push(qualityOf(mdl));
-    if (recipePrompt) fixed.push(recipePrompt);
+    // 学到的顺序：质量/风格/画师权重块 → 细节权重块 → 反风格块 → 普通 tag。
+    // V5 取 promptV5（单冒号权重），V4.5 取 prompt（双冒号权重）。
+    const recipePrompt = recipePromptFor(recipe, v5);
+    const basePrompt = recipePrompt || fmtBlock(
+      5,
+      v5
+        ? ['best quality', 'amazing quality', 'very aesthetic', 'absurdres', 'highres']
+        : ['masterpiece', 'best quality', 'very aesthetic', 'absurdres', 'highres'],
+      v5
+    );
+    const scaffold = buildScaffold(basePrompt, v5, tMax);
+
+    // 固定部分（权重块 + 镜头/光线/构图）先算 token，tag 预算 = 目标区间 - 固定部分
+    const fixed = [basePrompt, scaffold];
     if (b.camera) fixed.push(String(b.camera));
     if (b.lighting) fixed.push(String(b.lighting));
     if (b.composition) fixed.push(String(b.composition));
     const fixedStr = fixed.filter(Boolean).join(', ');
     const baseTokens = estimateTokens(fixedStr);
-
-    // tag 的预算 = 目标区间 - 固定部分；下限不会低于 0
-    const tagMin = Math.max(0, tMin - baseTokens);
     const tagMax = Math.max(0, tMax - baseTokens);
+    // 不贴着区间下限停：优先填到学到的典型 246 token（落在用户区间内）
+    const targetTokens = Math.min(tMax, Math.max(tMin, NAI_LEARNED.tokens.typical));
+    const tagTarget = Math.max(0, Math.min(tagMax, targetTokens - baseTokens));
 
-    // 若 tag 低于下限， lazy 拉词库候选（目标越高池越大）
+    // 目标 95 个 tag 左右（学到的中位），lazy 拉词库候选
     let cands = [];
     try {
-      if (estimateTokens(tags.join(', ')) < tagMin) {
-        const need = Math.max(mode.limit, Math.ceil(tagMin / 2) + 40);
-        cands = await retrieveTags(idea, Math.min(600, need));
+      if (estimateTokens(tags.join(', ')) < tagTarget || tags.length < NAI_LEARNED.tags.typical - 15) {
+        const need = Math.max(mode.limit, Math.ceil(tagTarget / 2) + 60, 180);
+        cands = await retrieveTags(idea, Math.min(700, need));
       }
     } catch { /* 词库不可用就不补 */ }
-    if (cands.length) tags = fitTagsToTokens(tags, tagMin, tagMax, cands, mode);
+    if (cands.length) {
+      tags = fitTagsToTokens(tags, tagTarget, tagMax, cands, mode, tMax >= 180 ? 90 : 0);
+    }
     // 超上限时也要裁（即使没拉到候选）
     if (estimateTokens(tags.join(', ')) > tagMax) {
       let out = [...tags];
@@ -735,8 +819,8 @@
       tags = out;
     }
 
-    // 按 NovelAI 九段式重排 tag：人数性别 → 外观 → 服装 → 动作表情 → 环境 → 细节。
-    // 手册强调「顺序即优先级」，工具维度顺序（主体/发型/眼睛…）不等于画面顺序。
+    // 九段式重排：人数性别 → 外观 → 服装 → 动作表情 → 环境 → 细节 → 镜头。
+    // 22 张样本里 100% 是「权重块在前、普通 tag 在后」，顺序即优先级。
     const groups = candidatesByDimension(cands.length ? cands : tags.map((n) => ({ n, t: n })));
     const orderKeys = ['subject', 'hair', 'eyes', 'expression', 'clothing', 'pose', 'background', 'detail'];
     const ordered = [];
@@ -746,21 +830,10 @@
         if (tags.includes(v.n) && !used.has(v.n)) { ordered.push(v.n); used.add(v.n); }
       }
     }
-    // 没归类的 tag（模型自创/额外关键词）放最后
     for (const t of tags) if (!used.has(t)) ordered.push(t);
 
-    const parts = [];
-    // 质量词：手册全套 = best/amazing quality, very aesthetic, highres, absurdres, masterpiece
-    // 配方里已有质量词就不重复补；没有则补一套基础质量词
-    if (!hasQuality) {
-      const q = qualityOf(mdl);
-      parts.push(q);
-      // qualityOf 偏精简，补上手册常用的 highres / absurdres（去重）
-      for (const extra of ['highres', 'absurdres', 'amazing quality']) {
-        if (!new RegExp(`(^|,)\\s*${extra}\\s*(,|$)`, 'i').test(q)) parts.push(extra);
-      }
-    }
-    if (recipePrompt) parts.push(recipePrompt);
+    const parts = [basePrompt];
+    if (scaffold) parts.push(scaffold);
     if (ordered.length) parts.push(ordered.join(', '));
     if (b.camera) parts.push(String(b.camera));
     if (b.lighting) parts.push(String(b.lighting));
@@ -770,13 +843,18 @@
     const negParts = [];
     if (recipe && recipe.negative) negParts.push(recipe.negative.trim());
     for (const n of asArray(b.negative)) if (n) negParts.push(clean(n));
+    const negative = [...new Set(negParts.filter(Boolean))].join(', ');
     return {
       prompt,
-      negative: [...new Set(negParts.filter(Boolean))].join(', '),
+      negative,
       recipe: recipe ? { id: recipe.id, name: recipe.name } : null,
       tokens: estimateTokens(prompt),
       tagCount: tags.length,
+      weightedBlocks: Math.round((String(fixedStr).match(/::/g) || []).length / 2)
+        + (String(fixedStr).match(/(?:^|[,\s])-?\d+(?:\.\d+)?(?=\s*:(?!:))/g) || []).length,
       baseTokens,
+      learned: NAI_LEARNED,
+      target: targetTokens,
       range: { min: tMin, max: tMax }
     };
   }
@@ -810,7 +888,11 @@
 
   register('GET', '/api/workflow/options', () => ok({
     camera: CAMERA, lighting: LIGHTING, composition: COMPOSITION, negatives: NEGATIVE_POOL,
-    token: { min: 32, max: 512, defaultMin: 150, defaultMax: 350, note: 'NovelAI V4.5 上限约 512 T5 token；V5 更高。浏览器为近似估算。' },
+    token: {
+      min: 32, max: 512,
+      defaultMin: NAI_LEARNED.tokens.min, defaultMax: NAI_LEARNED.tokens.max,
+      note: '从 22 张 NovelAI 原图学到：常规约 240-260 token / 90-100 tag（V4.5 中位 252，V5 中位 237）。上限 512，浏览器为近似估算。'
+    },
     steps: [
       { key: 'pick_recipe', label: '选画风配方' },
       { key: 'extract_subject', label: '抽主体 tag' },

@@ -205,10 +205,10 @@
   <div class="token-box">
     <div class="tk-h"><b>提示词长度</b><span>目标区间内自动补齐 tag</span></div>
     <div class="token-sliders">
-      <label>最小 <input id="tokenMinRange" type="range" min="32" max="512" step="16" value="150" /><input id="tokenMin" type="number" min="32" max="512" value="150" /></label>
-      <label>最大 <input id="tokenMaxRange" type="range" min="32" max="512" step="16" value="350" /><input id="tokenMax" type="number" min="32" max="512" value="350" /></label>
+      <label>最小 <input id="tokenMinRange" type="range" min="32" max="512" step="16" value="220" /><input id="tokenMin" type="number" min="32" max="512" value="220" /></label>
+      <label>最大 <input id="tokenMaxRange" type="range" min="32" max="512" step="16" value="280" /><input id="tokenMax" type="number" min="32" max="512" value="280" /></label>
     </div>
-    <div class="tk-note">NovelAI V4.5 上限约 <b>512</b> T5 token（V5 更高）。工作流会在区间内补齐/裁剪 tag；浏览器为近似估算，实际以 NovelAI 分词为准。</div>
+    <div class="tk-note">从 22 张 NovelAI 原图学到：常规约 <b>240-260</b> token / <b>90-100</b> tag（V4.5 中位 252，V5 中位 237）。上限 <b>512</b>，工作流在区间内补齐/裁剪 tag；浏览器为近似估算。</div>
   </div>
 
   <div id="steps"></div>
@@ -245,7 +245,7 @@
   });
 
   // token 区间：滑块与数字框双向同步，保证 min <= max
-  function clamp(v) { return Math.max(32, Math.min(512, Number(v) || 150)); }
+  function clamp(v) { return Math.max(32, Math.min(512, Number(v) || 220)); }
   function syncToken(which, src) {
     var min = clamp($('#tokenMin').value), max = clamp($('#tokenMax').value);
     if (min > max) { if (which === 'min') max = min; else min = max; }
