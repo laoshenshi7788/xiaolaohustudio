@@ -473,7 +473,7 @@
   }
 
   async function send(forcedText) {
-    var text = (forcedText || ta.value).trim();
+    var text = (typeof forcedText === 'string' && forcedText ? forcedText : ta.value).trim();
     if (!text || busy) return;
     busy = true;
     writeAgentState({ pending: { idea: text, mode: mode, at: Date.now() } });

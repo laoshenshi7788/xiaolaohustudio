@@ -19,6 +19,8 @@
  */
 (function () {
   'use strict';
+  // IO_PAGE_GUARD：本脚本也被非「数据」页引入；没有对应控件就直接退出，别抛错
+  if (!document.getElementById('btnExport') && !document.getElementById('btnImport') && !document.getElementById('fileZip')) return;
   if (!window.SHIM) {
     console.error('[io] 必须先加载 shim-base.js');
     return;
@@ -340,5 +342,10 @@
   $('#btnReload').addEventListener('click', () => location.reload());
   $('#btnClear').addEventListener('click', doClear);
 
-  refreshOverview();
+  // 这个脚本也会被非「数据」页引入；没有对应元素时直接跳过，别在控制台抛错
+  if (document.getElementById('btnExport') || document.getElementById('btnImport')) {
+    refreshOverview();
+  } else {
+    /* IO_PAGE_ONLY：当前页面没有数据导入导出控件 */
+  }
 })();
