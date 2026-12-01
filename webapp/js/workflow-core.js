@@ -741,8 +741,8 @@ function stripMultiSubject(prompt, opts) {
   let out = String(prompt || '');
   // 去掉模板里的多人数量 tag
   out = out.replace(/(^|,)\s*\d+\+?\s*(girls?|boys?)\b/gi, '$1');
-  // 单人场景去掉多人/合作类 tag
-  out = out.replace(/(^|,)\s*(artist collaboration|multiple girls|multiple boys|multiple views|crowd)\b/gi, '$1');
+  // 多人/合作类只清正向的显式数量，负权重块保留
+  out = out.replace(/(^|,)\s*(multiple girls|multiple boys|crowd)\b/gi, '$1');
   // 清掉因此产生的空段
   out = out.replace(/,\s*,/g, ',').replace(/^\s*,\s*/, '').replace(/\s*,\s*$/, '');
   return out;
@@ -754,9 +754,7 @@ function sanitizePrompt(prompt, opts) {
   const adult = !!(opts && opts.adult);
   let out = String(prompt || '');
 
-  // 整个权重块级别的删除
-  out = out.replace(/-?\d+(?:\.\d+)?::\s*artist collaboration\s*::/gi, '');
-  if (!adult) out = out.replace(/-?\d+(?:\.\d+)?::[^:]*\b(slutty|hotwife|cuckold|netorare|body sweat|sweat drops)\b[^:]*::/gi, '');
+  // 负权重块（如 -4::artist collaboration::）是有意保留的反风格约束，不删
 
   // 垃圾 token（表情 / 颜文字 / 无意义符号）
   out = out.replace(/(^|,|::)\s*(@_@|:q|;q|o_o|>_<|\^_\^|x_x|:3|o3o|uwu)\s*(?=,|::|$)/gi, '$1');
@@ -764,21 +762,6 @@ function sanitizePrompt(prompt, opts) {
   // 多人 / 合作类
   out = out.replace(/(^|,)\s*\d+\+?\s*(girls?|boys?)\b/gi, '$1');
   out = out.replace(/(^|,)\s*(artist collaboration|multiple girls|multiple boys|multiple views|crowd)\b/gi, '$1');
-
-  // 普通 tag 段里一堆「哭、眼罩、媚脸、多肤色男性」之类和描述无关的细节，
-  // 一旦没在描述里出现就全删——这是出鬼图的主因
-  const NOISE_PLAIN = /(crying|tears|eyepatch|wavy_mouth|mole_under|naughty_face|pink_lips|pout|blush_stickers|finger_to_mouth|closed_eyes|one_eye_closed|half-closed_eyes|eyes_visible_through_hair|dark-skinned|looking_at_another|demon_girl|magical_girl|fox_girl|glasses|hat|pantyhose|open_clothes|alternate_costume|thighhighs)/i;
-  const ideaText = String((opts && opts.idea) || '').toLowerCase();
-  const blocks = out.split(/(?=-?\d+(?:\.\d+)?::)/);
-  out = blocks.map((seg) => {
-    if (/^-?\d+(?:\.\d+)?::/.test(seg.trim())) return seg; // 权重块保留
-    return seg.split(',').filter((t) => {
-      const tag = t.trim().toLowerCase();
-      if (!tag) return false;
-      if (!NOISE_PLAIN.test(tag)) return true;
-      return ideaText.indexOf(tag.replace(/[_-]/g, ' ')) >= 0 || ideaText.indexOf(tag) >= 0;
-    }).join(', ');
-  }).join('');
 
   // 清掉空权重块和多余逗号
   out = out.replace(/-?\d+(?:\.\d+)?::\s*::/g, '');
