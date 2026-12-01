@@ -37,7 +37,7 @@
   const {
     MODES, NAI_LEARNED, DIMENSIONS, CAMERA, LIGHTING, COMPOSITION, NEGATIVE_POOL,
     asArray, clean, retrieveTags, buildVocabSet, validateTags, candidatesByDimension,
-    dropConflicts, fillByDimension, assemble, markAdultTags, adultEnabled, parseTagList
+    dropConflicts, fillByDimension, assemble, sanitizeTags, markAdultTags, adultEnabled, parseTagList
   } = CORE;
 
   /* ---------------- 配置 ---------------- */
@@ -397,6 +397,54 @@
     return arr;
   }
 
+
+  async function stepAuthorPrompt(idea, mode, adult, variant) {
+    const llm = llmCfg();
+    const base = baseUrl(llm);
+    if (!base || !llm.enabled) return null;
+    const cands = retrieveTags(idea, 400, !!adult, false) || [];
+    const groups = candidatesByDimension(cands);
+    const lines = Object.keys(groups).map(function (k) {
+      return k + ': ' + groups[k].slice(0, 60).map(function (v) { return v.n; }).join(', ');
+    }).filter(Boolean);
+    const sys = [
+      '你是 NovelAI 提示词作者。根据画面描述，从下面的词库里挑词，写一条可直接出图的 Danbooru 风格提示词。',
+      '规则：',
+      '1) 只能用词库里出现的 tag，不要自造。',
+      '2) 主体、发型、发色、眼睛、服装、姿势、背景、氛围各挑 1-3 个，总量 20-40 个 tag。',
+      '3) 不要加入描述里没有的人物、道具、天气；不要写多个人物。',
+      '4) 不要输出质量词（masterpiece 等由系统拼）。',
+      '5) 只输出 JSON：{"tags":["1girl","long_hair"]}',
+      '词库候选：'
+    ].concat(lines).join('\n');
+    try {
+      const body = {
+        model: llm.model,
+        messages: [{ role: 'system', content: sys }, { role: 'user', content: '画面：' + idea }],
+        temperature: 0.85, top_p: 0.95, max_tokens: 400, stream: false
+      };
+      const r = await realFetch(base + '/chat/completions', {
+        method: 'POST',
+        headers: Object.assign({ 'Content-Type': 'application/json' }, llm.apiKey ? { Authorization: 'Bearer ' + llm.apiKey } : {}),
+        body: JSON.stringify(body)
+      });
+      if (!r.ok) return null;
+      const data = await r.json();
+      const msg = data && data.choices && data.choices[0] && data.choices[0].message;
+      const text = (msg && (msg.content || msg.reasoning_content)) || '';
+      const m = String(text).match(/\{[\s\S]*\}/);
+      if (!m) return null;
+      const parsed = JSON.parse(m[0]);
+      let tags = asArray(parsed.tags).map(function (t) { return String(t).trim().toLowerCase().replace(/\s+/g, '_'); }).filter(Boolean);
+      if (!tags.length) return null;
+      const vocabSet = buildVocabSet(cands);
+      const valid = tags.filter(function (t) { return vocabSet.has(t); });
+      const cleaned = sanitizeTags(dropConflicts(valid.length ? valid : tags));
+      if (!cleaned.length) return null;
+      return { tags: cleaned, via: 'model-author' };
+    } catch (e) { return null; }
+  }
+
 async function stepExtractSubject(idea, mode, adult, variant) {
     const r = await stepExtractSubjectRaw(idea, mode, adult);
     if (r && r.data && r.data.candidates) r.data.candidates = variantShuffle(r.data.candidates, variant);
@@ -671,7 +719,8 @@ async function stepExtractSubjectRaw(idea, mode = 'strict', adult = false) {
     try {
       let out;
       if (step === 'pick_recipe') out = await stepPickRecipe(idea);
-      else if (step === 'extract_subject') out = await stepExtractSubject(idea, mode, adult, b.variant);
+      else if (step === 'author') out = await stepAuthorPrompt(idea, mode, adult, b.variant);
+    else if (step === 'extract_subject') out = await stepExtractSubject(idea, mode, adult, b.variant);
       else if (step === 'fill_details') out = await stepFillDetails(tags, idea, mode, b.variant);
       else if (step === 'negatives') out = await stepNegatives(tags, idea, mode, b.model);
       else if (step === 'assemble') return ok(await stepAssemble({ ...b, adult: adultMode }, idea));
@@ -701,7 +750,8 @@ async function stepExtractSubjectRaw(idea, mode = 'strict', adult = false) {
     steps: [
       { key: 'pick_recipe', label: '选画风配方' },
       { key: 'extract_subject', label: '抽主体 tag' },
-      { key: 'fill_details', label: '定镜头光线' },
+      { key: 'author', label: '模型自己写提示词' },
+    { key: 'fill_details', label: '定镜头光线' },
       { key: 'negatives', label: '配负面词' },
       { key: 'assemble', label: '拼接成提示词' }
     ]

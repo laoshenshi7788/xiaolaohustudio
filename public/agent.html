@@ -657,7 +657,14 @@
         esc(r1.name || '—') + (r1.category ? ' · ' + esc(r1.category) : '') +
         (r1.why ? ' · ' + esc(r1.why) : '') + '</span>');
 
-      var r2 = await callStep({ step: 'extract_subject', idea: text, mode: mode, variant: runVariant });
+      var rAuth = await callStep({ step: 'author', idea: text, mode: mode, variant: runVariant });
+      var r2;
+      if (rAuth && rAuth.tags && rAuth.tags.length) {
+        r2 = { tags: rAuth.tags, via: 'model', candidates: [], source: 'author' };
+        addStep('② 模型自己写词', 'model', chips(rAuth.tags));
+      } else {
+        r2 = await callStep({ step: 'extract_subject', idea: text, mode: mode, variant: runVariant });
+      }
       var tagList = r2.tags || [];
       var candN = (r2.candidates || []).length;
       addStep('② 挑 tag', r2.via, chips(tagList) +
