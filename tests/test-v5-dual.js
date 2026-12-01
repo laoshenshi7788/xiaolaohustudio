@@ -1,0 +1,21 @@
+const vm = require('vm');
+const fs = require('fs');
+const path = require('path');
+const WEB = path.join(__dirname, '..', 'webapp') + path.sep;
+const ctx = { window: {}, console, URLSearchParams, setTimeout, clearTimeout };
+ctx.globalThis = ctx; vm.createContext(ctx);
+vm.runInContext('var module={exports:{}};' + fs.readFileSync(WEB + 'js/lib-bundle.js', 'utf8'), ctx);
+const R = ctx.window.__libs.recipes.RECIPES;
+let pass = 0, fail = 0;
+const ok = (c, m) => { if (c) { pass++ } else { fail++; console.log('FAIL:', m) } };
+ok(R.length === 46, '46条配方');
+ok(R.every(r => r.promptV5 && r.promptV5 !== r.prompt), '每条都有不同的promptV5');
+ok(R.every(r => !/::/.test(r.promptV5)), 'promptV5不含V4.5双冒号语法');
+ok(R.filter(r => /5::/.test(r.prompt)).length > 0, '存在5::权重V4.5串');
+// 抽查转换正确性
+const a = R.find(r => r.id === 'anime-min');
+ok(a.promptV5.includes('1.55:artist:nobusawa_osamu'), 'anime-min V5单冒号权重');
+ok(a.promptV5.includes('best quality, amazing quality'), 'anime-min V5质量词替换');
+ok(!a.promptV5.includes('masterpiece'), 'anime-min V5去掉masterpiece');
+console.log(`\n双版本prompt测试: ${pass} PASS / ${fail} FAIL`);
+process.exit(fail ? 1 : 0);

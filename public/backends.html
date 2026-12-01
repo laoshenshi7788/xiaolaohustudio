@@ -129,13 +129,15 @@
   <div class="hero">
     <h1>出图后端</h1>
     <p>自己选择用什么来出图。默认仍是 <b>NovelAI 官方</b>，切换后新建的出图任务就会走对应接口；
-      每个后端有独立的地址、密钥与生成参数。完整逆向清单见仓库里的 <code>docs/INTERFACES.md</code>。</p>
+      每个后端有独立的地址、密钥与生成参数。<b>RunningHub</b> 是异步任务（建单 → 每 2.5 秒轮询 → 下载产物，
+      轮询上限默认 5 分钟），<b>Banana / Gemini</b> 直接调 generateContent 回图。完整逆向清单见仓库里的
+      <code>docs/INTERFACES.md</code>。</p>
   </div>
 
   <div id="msg" class="msg"></div>
 
   <div class="bx-card">
-    <h2>当前后端 <small>只列出已实现的后端；待接入的在下方一览里</small></h2>
+    <h2>当前后端 <small>已接入的后端都在下拉里；全部后端一览见下方</small></h2>
     <div class="row">
       <div style="flex:1 1 300px; min-width:0">
         <label class="lbl" for="backendSel">出图后端</label>

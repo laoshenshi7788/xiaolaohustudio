@@ -42,11 +42,11 @@
 - `POST /api/artists/import`（mode: append/replace，上限 2000 条）—— 存 localStorage，无文件备份机制
 - `GET /api/artists/verify/:tag` —— 浏览器直连 `danbooru.donmai.us/tags.json`（无后端代理，依赖该站 CORS 与本机网络），失败返回明确提示
 - `GET /api/artists/import-template` —— 网页版由页面本地 Blob 生成下载
-- `POST /api/vision-tags` —— **受限**：桌面版依赖后端视觉大模型，网页版返回 501 提示
+- `POST /api/vision-tags` —— **浏览器直连** OpenAI 兼容多模态接口（配置复用 `llm.baseUrl` / `llm.model` / `llm.apiKey`，默认 `http://localhost:11434/v1` + `qwen2.5vl`）；要求模型输出 `{"tags":[...]}`，CORS / 45 秒超时 / 非 JSON 均返回中文可操作提示
 
 ### 已知限制
 
 - 词库 JSON 每次页面刷新重新加载（内存缓存不跨页面刷新；如需持久可后续加 IndexedDB）
 - 画师「校验」在无法直连 Danbooru 的网络环境会失败（桌面版走本机代理则可用）
 - 灵感页封面为 `images/cover-*.webp`（520px / q74，约 0.5 MB）；没有封面的配方回退渐变
-- `POST /api/vision-tags` 仍返回 501：网页版没有后端视觉模型
+- `POST /api/vision-tags` 依赖本机多模态服务：Ollama 需设 `OLLAMA_ORIGINS=*` 并重启，LM Studio 需开启 CORS；HTTPS 页面不能直连 `http://` 本地接口（混合内容会拦截）

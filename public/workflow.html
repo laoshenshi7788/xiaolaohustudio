@@ -390,7 +390,7 @@
       mark('assemble', 'done', '');
       var inRange = state.tokens >= TK_MIN && state.tokens <= TK_MAX;
       body('assemble', '<span class="kv"><i>共</i> ' + state.tagCount + ' tag（' + state.weightedBlocks + ' 个权重块）' +
-        ' · <i>约</i> ' + state.tokens + ' token' +
+        ' · <i>约</i> ' + state.tokens + ' token（近似估算）' +
         ' <i>（目标 ' + TK_MIN + '-' + TK_MAX + '）</i>' + (inRange ? ' ✓' : '') +
         (state.recipe.id ? ' · <i>基于</i> ' + esc(state.recipe.name) : '') + '</span>');
       $('#tokenStat').textContent = state.tokens + ' token · ' + state.tagCount + ' tag';

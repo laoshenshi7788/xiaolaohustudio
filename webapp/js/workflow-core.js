@@ -189,15 +189,38 @@
     const adultOn = !!(opts && opts.adult);
     // 关掉成人词时，样本模板里自带的成人块（如末块的 nsfw 词）也要拿掉
     const isAdultTag = opts && typeof opts.isAdultTag === 'function' ? opts.isAdultTag : () => false;
-    const blocks = [];
+
     const templates = v5 ? NAI_BLOCK_TEMPLATES_V5 : NAI_BLOCK_TEMPLATES_V4;
+    const detailBlocks = v5 ? DETAIL_BLOCKS_V5 : DETAIL_BLOCKS_V4;
+    // 配方自己带了画师串 / 质量词时，样本里那些写死的画师块、质量块就不要再塞一遍
+    const recipeHasArtist = /artist\s*:/i.test(basePrompt);
+    const recipeHasQuality = /best quality|amazing quality|masterpiece|very aesthetic|absurdres/i.test(basePrompt);
+    const SAMPLE_ARTIST_BLOCK = /^(bm94199|nixeu)$/i;
+
+    const blocks = [];
+    const taken = (t) => !adultOn && isAdultTag(t) ? true : promptHasTag(basePrompt, t) || blocks.some((s) => promptHasTag(s, t));
+    const push = (b) => {
+      const missing = b.tags.filter((t) => !taken(t));
+      if (missing.length) {
+        blocks.push(fmtBlock(b.w, missing, v5));
+        return true;
+      }
+      return false;
+    };
+
     // token 较低时只保留学到的关键块；默认 220-280 区间下 9 块全上
     const keep = tokenMax >= 220 ? templates.length : tokenMax >= 200 ? 6 : 3;
     for (const b of templates.slice(0, keep)) {
-      const missing = b.tags.filter((t) =>
-        (adultOn || !isAdultTag(t)) &&
-        !promptHasTag(basePrompt, t) && !blocks.some((s) => promptHasTag(s, t)));
-      if (missing.length) blocks.push(fmtBlock(b.w, missing, v5));
+      if (b.tags.some((t) => SAMPLE_ARTIST_BLOCK.test(t)) && recipeHasArtist) continue;
+      if (b.w === 5 && b.tags.some((t) => /quality|aesthetic/i.test(t)) && recipeHasQuality) continue;
+      push(b);
+    }
+
+    // 跳过了样本专属块之后块数会变少，用通用细节块补回结构厚度（不再塞死样本画师名）
+    const wantBlocks = tokenMax >= 220 ? NAI_LEARNED.blocks.total - 6 : 0;
+    for (const b of detailBlocks) {
+      if (blocks.length >= wantBlocks) break;
+      push(b);
     }
     return blocks.join(', ');
   }

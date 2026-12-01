@@ -146,7 +146,27 @@
     steps: { label: '步数 steps', placeholder: '', hint: '' },
     cfgScale: { label: 'CFG Scale', placeholder: '', hint: '' },
     scheduler: { label: '调度器 scheduler', placeholder: '', hint: '' },
-    size: { label: '图片尺寸 size', placeholder: '1024x1024', hint: '' }
+    size: { label: '图片尺寸 size', placeholder: '1024x1024', hint: '' },
+    workflowId: {
+      label: '工作流 ID workflowId',
+      placeholder: '例如 1967904493517053954',
+      hint: 'RunningHub 站点里打开工作流，地址栏 /workflow/{id} 的那串数字'
+    },
+    nodeId: {
+      label: '提示词节点 ID nodeId',
+      placeholder: '可选，例如 6',
+      hint: '把提示词写进该节点的字段；留空则用工作流自带的默认提示词'
+    },
+    nodeFieldName: {
+      label: '节点字段 nodeFieldName',
+      placeholder: 'text',
+      hint: '提示词写到该节点 inputs 的哪个字段，常见 text / prompt / positive'
+    },
+    timeoutMs: {
+      label: '轮询超时 timeoutMs',
+      placeholder: '300000',
+      hint: '毫秒。默认 5 分钟（300000），超时会中止轮询并返回明确错误'
+    }
   };
 
   const BACKEND_DEFAULTS = {
@@ -154,8 +174,15 @@
     'sd-webui': { baseUrl: 'http://127.0.0.1:7860', apiKey: '', model: '', sampler: 'DPM++ 2M', steps: '28', cfgScale: '7', scheduler: '', size: '' },
     comfyui: { baseUrl: 'http://127.0.0.1:8188', apiKey: '', model: '', sampler: 'euler', steps: '20', cfgScale: '7', scheduler: 'normal', size: '' },
     'openai-image': { baseUrl: 'https://api.openai.com/v1', apiKey: '', model: 'dall-e-3', sampler: '', steps: '', cfgScale: '', scheduler: '', size: '' },
-    runninghub: { baseUrl: 'https://www.runninghub.ai', apiKey: '', model: '', sampler: '', steps: '', cfgScale: '', scheduler: '', size: '' },
-    banana: { baseUrl: 'https://generativelanguage.googleapis.com', apiKey: '', model: '', sampler: '', steps: '', cfgScale: '', scheduler: '', size: '' }
+    runninghub: {
+      baseUrl: 'https://www.runninghub.ai', apiKey: '', workflowId: '',
+      nodeId: '', nodeFieldName: 'text', timeoutMs: '',
+      model: '', sampler: '', steps: '', cfgScale: '', scheduler: '', size: ''
+    },
+    banana: {
+      baseUrl: 'https://generativelanguage.googleapis.com', apiKey: '', model: 'gemini-2.5-flash-image',
+      sampler: '', steps: '', cfgScale: '', scheduler: '', size: ''
+    }
   };
 
   const BACKEND_CATALOG = [
@@ -184,16 +211,16 @@
       note: 'POST {baseUrl}/v1/images/generations，取 data[0].b64_json 或 url。工作台只留模型 / 尺寸 / 张数（该接口无种子 / 步数）。需要该接口允许浏览器跨域调用。'
     },
     {
-      id: 'runninghub', label: 'RunningHub 云端 ComfyUI（待接入）', implemented: false,
-      fields: ['baseUrl', 'apiKey', 'model'],
+      id: 'runninghub', label: 'RunningHub 云端 ComfyUI', implemented: true,
+      fields: ['baseUrl', 'apiKey', 'workflowId', 'nodeId', 'nodeFieldName', 'timeoutMs'],
       source: 'docs/INTERFACES.md · A 节',
-      note: '暂留占位，网页版未接入。'
+      note: '异步任务：POST {baseUrl}/task/openapi/create 建单（apiKey / workflowId / nodeInfoList）→ 每 2.5 秒 POST /task/openapi/status 轮询 → POST /task/openapi/outputs 取 fileUrl → 下载成图片。填了 nodeId 才注入提示词。轮询上限 timeoutMs（默认 5 分钟），可按「取消」中途停。浏览器直连需要 RunningHub 允许跨域（CORS），被拦时用桌面版。'
     },
     {
-      id: 'banana', label: 'Banana / Gemini / Imagen（待接入）', implemented: false,
+      id: 'banana', label: 'Banana / Gemini 图像', implemented: true,
       fields: ['baseUrl', 'apiKey', 'model'],
       source: 'docs/INTERFACES.md · A 节',
-      note: '暂留占位，网页版未接入。'
+      note: 'POST {baseUrl}/v1beta/models/{model}:generateContent，提示词放 contents[0].parts[].text，x-goog-api-key 头鉴权；兼容 inline_data / inlineData / fileData.fileUri 三种取图形状。model 默认 gemini-2.5-flash-image。浏览器直连 generativelanguage.googleapis.com 需允许跨域，被拦时用桌面版或换成允许 CORS 的兼容网关。'
     }
   ];
   const BACKEND_IDS = BACKEND_CATALOG.map((b) => b.id);
@@ -241,6 +268,16 @@
       const base = String(c.baseUrl || '').replace(/\/+$/, '');
       url = /\/v1$/i.test(base) ? `${base}/models` : `${base}/v1/models`;
       opts.headers = bearer(c.apiKey);
+    } else if (bid === 'runninghub') {
+      // 只查账户状态，不建任务
+      url = `${String(c.baseUrl || '').replace(/\/+$/, '')}/uc/openapi/accountStatus`;
+      opts.method = 'POST';
+      opts.headers = { 'Content-Type': 'application/json' };
+      opts.body = JSON.stringify({ apiKey: String(c.apiKey || '').trim() });
+    } else if (bid === 'banana') {
+      const base = String(c.baseUrl || '').replace(/\/+$/, '');
+      url = /\/v1beta$/i.test(base) ? `${base}/models` : `${base}/v1beta/models`;
+      opts.headers = String(c.apiKey || '').trim() ? { 'x-goog-api-key': String(c.apiKey).trim() } : {};
     } else {
       return { ok: false, status: 0, message: `[${bid}] 后端尚未实现（待接入）` };
     }
@@ -588,7 +625,7 @@
     let msg = text;
     try {
       const j = JSON.parse(text);
-      msg = j.message || j.error || j.detail || text;
+      msg = j.message || j.msg || j.error || j.detail || text;
     } catch { /* 保持原文 */ }
     const e = new Error(`[${backend}] 生成失败（${res.status}）：${String(msg).slice(0, 300)}`);
     e.status = res.status;
@@ -777,14 +814,291 @@
     throw new Error('[openai-image] 图片项里既没有 b64_json 也没有 url');
   }
 
+  /* ---------------- runninghub：异步任务 create → 轮询 → outputs ---------------- */
+
+  const RH_PATHS = {
+    create: '/task/openapi/create',
+    status: '/task/openapi/status',
+    outputs: '/task/openapi/outputs'
+  };
+  const RH_POLL_MS = 2500;
+  const RH_TIMEOUT_MS = 300000;
+  const RH_OK_STATES = ['SUCCESS', 'SUCCEED', 'SUCCEEDED', 'FINISH', 'FINISHED', 'DONE', 'COMPLETED'];
+  const RH_FAIL_STATES = ['FAILED', 'FAIL', 'ERROR', 'CANCELED', 'CANCELLED', 'TIMEOUT'];
+
+  /** 浏览器直连云端服务的网络失败：重点提示 CORS */
+  function netErrCloud(backend, err) {
+    const e = new Error(
+      `[${backend}] 连不上（${err.message}）。网页版由浏览器直连，目标服务必须允许跨域（CORS）并放行本页来源；` +
+      '被浏览器拦截时请改用桌面版。'
+    );
+    e.netish = true;
+    return e;
+  }
+
+  function canceledErr(backend) {
+    const e = new Error(`[${backend}] 已取消`);
+    e.canceled = true;
+    return e;
+  }
+
+  function rhUnwrap(j) {
+    return j && typeof j === 'object' && 'data' in j ? j.data : j;
+  }
+  function rhBizError(j) {
+    if (!j || typeof j !== 'object' || j.code == null) return '';
+    const code = Number(j.code);
+    if (!Number.isFinite(code) || code === 0 || code === 200) return '';
+    return String(j.msg || j.message || j.error || `code=${j.code}`);
+  }
+  function rhTaskId(j) {
+    const pick = (o) => (o && typeof o === 'object' ? o.taskId || o.task_id || o.id : '');
+    return String(pick(rhUnwrap(j)) || pick(j) || '').trim();
+  }
+  function rhState(j) {
+    const d = rhUnwrap(j);
+    const raw = typeof d === 'string'
+      ? d
+      : (d && typeof d === 'object' ? d.status || d.taskStatus || d.task_status || d.state || '' : '');
+    return String(raw || '').trim().toUpperCase();
+  }
+  function rhOutputUrls(j) {
+    const d = rhUnwrap(j);
+    const list = Array.isArray(d)
+      ? d
+      : (d && typeof d === 'object' ? d.outputs || d.results || d.list || d.files : null);
+    if (!Array.isArray(list)) return [];
+    const urls = [];
+    for (const item of list) {
+      if (typeof item === 'string') {
+        if (/^https?:\/\//i.test(item)) urls.push(item);
+        continue;
+      }
+      if (!item || typeof item !== 'object') continue;
+      const url = item.fileUrl || item.file_url || item.url || item.imageUrl || item.downloadUrl;
+      if (url) urls.push(String(url));
+    }
+    return urls;
+  }
+  function rhTimeoutMs(c) {
+    const raw = numD(c.timeoutMs, numD(cfg.timeoutMs, RH_TIMEOUT_MS));
+    const ms = Math.max(0, Math.min(raw, 15 * 60 * 1000));
+    return ms > 0 ? ms : RH_TIMEOUT_MS;
+  }
+  async function rhJson(res, what) {
+    try {
+      return await res.json();
+    } catch {
+      throw new Error(`[runninghub] ${what}的响应不是合法 JSON（确认 baseUrl 指向 RunningHub 站点）`);
+    }
+  }
+  async function rhCall(url, opts) {
+    try {
+      return await realFetch(url, opts);
+    } catch (err) {
+      throw netErrCloud('runninghub', err);
+    }
+  }
+
+  async function genRunningHub(c, p, shouldCancel) {
+    const base = trimBase(c.baseUrl, 'https://www.runninghub.ai');
+    const apiKey = String(c.apiKey || '').trim();
+    const workflowId = String(c.workflowId || '').trim();
+    if (!apiKey) throw fatalErr('[runninghub] 未配置 RunningHub API Key，请到设置页填入（只存本机 localStorage）');
+    if (!workflowId) throw fatalErr('[runninghub] 未配置 workflowId，请到设置页填入 RunningHub 工作流 ID');
+
+    const body = { apiKey, workflowId };
+    const nodeId = String(c.nodeId || '').trim();
+    if (nodeId) {
+      body.nodeInfoList = [{
+        nodeId,
+        fieldName: String(c.nodeFieldName || '').trim() || 'text',
+        fieldValue: buildGenericPrompt(p)
+      }];
+    }
+
+    const createRes = await rhCall(`${base}${RH_PATHS.create}`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify(body)
+    });
+    await requireOk(createRes, 'runninghub');
+    const created = await rhJson(createRes, '创建任务');
+    const createErr = rhBizError(created);
+    if (createErr) throw fatalErr(`[runninghub] 创建任务失败：${createErr.slice(0, 300)}`);
+    const taskId = rhTaskId(created);
+    if (!taskId) throw new Error('[runninghub] 创建任务成功后响应里没有 taskId（检查 workflowId 是否正确）');
+
+    const timeoutMs = rhTimeoutMs(c);
+    const pollMs = Math.max(100, Math.min(numD(c.pollIntervalMs, RH_POLL_MS), 10000));
+    const deadline = Date.now() + timeoutMs;
+    let state = '';
+
+    for (;;) {
+      if (typeof shouldCancel === 'function' && shouldCancel()) throw canceledErr('runninghub');
+      const remain = deadline - Date.now();
+      if (remain <= 0) {
+        throw new Error(
+          `[runninghub] 等待任务 ${taskId} 超时（已等 ${Math.round(timeoutMs / 1000)} 秒，最后状态 ${state || '未知'}）。` +
+          '可到 RunningHub 站点确认任务是否仍在跑，或在设置里调大 timeoutMs'
+        );
+      }
+      await sleep(Math.min(pollMs, remain));
+
+      const statusRes = await rhCall(`${base}${RH_PATHS.status}`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ apiKey, taskId })
+      });
+      await requireOk(statusRes, 'runninghub');
+      const statusJson = await rhJson(statusRes, '查询任务状态');
+      const statusErr = rhBizError(statusJson);
+      if (statusErr) throw new Error(`[runninghub] 查询任务状态失败：${statusErr.slice(0, 300)}`);
+      state = rhState(statusJson);
+      if (!state) throw new Error('[runninghub] 查询任务状态的响应里没有 status 字段');
+      if (RH_OK_STATES.includes(state)) break;
+      if (RH_FAIL_STATES.includes(state)) {
+        throw new Error(`[runninghub] 任务 ${taskId} 执行失败（状态 ${state}），请到 RunningHub 站点看工作流日志`);
+      }
+    }
+
+    const outRes = await rhCall(`${base}${RH_PATHS.outputs}`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ apiKey, taskId })
+    });
+    await requireOk(outRes, 'runninghub');
+    const outJson = await rhJson(outRes, '获取任务产物');
+    const outErr = rhBizError(outJson);
+    if (outErr) throw new Error(`[runninghub] 获取任务产物失败：${outErr.slice(0, 300)}`);
+    const urls = rhOutputUrls(outJson);
+    if (!urls.length) {
+      throw new Error('[runninghub] 任务已完成但产物为空（outputs 里没有 fileUrl）。确认工作流最后接了保存 / 预览图片的节点');
+    }
+
+    let fileRes;
+    try {
+      fileRes = await realFetch(urls[0]);
+    } catch (err) {
+      throw netErrCloud('runninghub', err);
+    }
+    await requireOk(fileRes, 'runninghub');
+    const blob = await fileRes.blob();
+    if (!blob || !blob.size) throw new Error('[runninghub] 下载产物得到空文件');
+    return blob;
+  }
+
+  /* ---------------- banana：Gemini generateContent（三种取图形状） ------------ */
+
+  const BANANA_MODEL = 'gemini-2.5-flash-image';
+
+  function bananaUrl(base, model) {
+    const b = trimBase(base, 'https://generativelanguage.googleapis.com');
+    const m = encodeURIComponent(model);
+    if (/\/v1beta\/models$/i.test(b)) return `${b}/${m}:generateContent`;
+    if (/\/v1beta$/i.test(b)) return `${b}/models/${m}:generateContent`;
+    return `${b}/v1beta/models/${m}:generateContent`;
+  }
+
+  function bananaParts(j) {
+    const out = { inline: [], files: [], text: [], reason: '' };
+    const cands = (j && Array.isArray(j.candidates) && j.candidates) || [];
+    for (const cand of cands) {
+      const parts = (cand && cand.content && Array.isArray(cand.content.parts) && cand.content.parts) || [];
+      for (const part of parts) {
+        if (!part || typeof part !== 'object') continue;
+        const inline = part.inline_data || part.inlineData;
+        if (inline && inline.data) {
+          out.inline.push({ data: inline.data, mime: inline.mime_type || inline.mimeType || '' });
+          continue;
+        }
+        const file = part.file_data || part.fileData;
+        const uri = file && (file.file_uri || file.fileUri || file.uri);
+        if (uri) {
+          out.files.push({ uri: String(uri), mime: (file && (file.mime_type || file.mimeType)) || '' });
+          continue;
+        }
+        if (part.text) out.text.push(String(part.text));
+      }
+      const fb = j && j.promptFeedback;
+      const block = (fb && (fb.blockReason || fb.block_reason)) || (cand && cand.finishReason);
+      if (block && !out.reason) out.reason = String(block);
+    }
+    return out;
+  }
+
+  function bananaNoImageError(j, parts) {
+    const reason = parts.reason ? `（结束原因：${parts.reason}）` : '';
+    const text = parts.text.join(' ').trim();
+    if (text) {
+      return new Error(
+        `[banana] 模型没有返回图片，只回了文字${reason}：${text.slice(0, 200)}。` +
+        '确认 model 是 Gemini 图像模型（默认 gemini-2.5-flash-image），且提示词没有被安全策略拦截'
+      );
+    }
+    const fb = j && j.promptFeedback;
+    const blockMsg = fb && (fb.blockReasonMessage || fb.block_reason_message);
+    if (blockMsg) return new Error(`[banana] 请求被安全策略拦截${reason}：${String(blockMsg).slice(0, 200)}`);
+    return new Error(
+      `[banana] 响应里没有图片数据（candidates[].content.parts[] 无 inline_data / inlineData / fileData）${reason}`
+    );
+  }
+
+  async function genBanana(c, p) {
+    const apiKey = String(c.apiKey || '').trim();
+    if (!apiKey) throw fatalErr('[banana] 未配置 Gemini / Banana API Key，请到设置页填入（只存本机 localStorage）');
+    const model = String(c.model || '').trim() || BANANA_MODEL;
+    const url = bananaUrl(c.baseUrl, model);
+    const body = {
+      contents: [{ role: 'user', parts: [{ text: buildGenericPrompt(p) }] }]
+    };
+
+    let res;
+    try {
+      res = await realFetch(url, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json', 'x-goog-api-key': apiKey },
+        body: JSON.stringify(body)
+      });
+    } catch (err) {
+      throw netErrCloud('banana', err);
+    }
+    await requireOk(res, 'banana');
+
+    let j;
+    try {
+      j = await res.json();
+    } catch {
+      throw new Error('[banana] 响应不是合法 JSON（确认 baseUrl 是 Gemini / 兼容网关地址）');
+    }
+
+    const parts = bananaParts(j);
+    if (parts.inline.length) return base64ToBlob(parts.inline[0].data, parts.inline[0].mime || 'image/png');
+    if (parts.files.length) {
+      let fileRes;
+      try {
+        fileRes = await realFetch(parts.files[0].uri, { headers: { 'x-goog-api-key': apiKey } });
+      } catch (err) {
+        throw netErrCloud('banana', err);
+      }
+      await requireOk(fileRes, 'banana');
+      const blob = await fileRes.blob();
+      if (!blob || !blob.size) throw new Error('[banana] 下载 fileData.fileUri 得到空文件');
+      return blob;
+    }
+    throw bananaNoImageError(j, parts);
+  }
+
   async function generateOne(job, index) {
     const p = job.params;
     const baseSeed = p.seed != null && p.seed >= 0 ? Math.trunc(p.seed) : Math.floor(Math.random() * 4294967295);
     const seed = (baseSeed + index) % 4294967296;
     const backend = normalizeBackend(cfg.backend);
     const bc = backendConf(backend);
-    // 工作台里填的 checkpoint / 模型名优先于设置页里的后端默认值
-    if (backend !== 'novelai' && String(p.modelText || '').trim()) bc.model = String(p.modelText).trim();
+    // 工作台里填的 checkpoint 名只对 SD / ComfyUI 生效；Gemini 的 model 固定读设置页
+    if ((backend === 'sd-webui' || backend === 'comfyui') && String(p.modelText || '').trim()) {
+      bc.model = String(p.modelText).trim();
+    }
 
     let attempt = 0;
     const maxAttempts = 6;
@@ -808,10 +1122,15 @@
           blob = await genComfyUI(bc, p, seed);
         } else if (backend === 'openai-image') {
           blob = await genOpenAIImage(bc, p);
+        } else if (backend === 'runninghub') {
+          blob = await genRunningHub(bc, p, () => job.canceled);
+        } else if (backend === 'banana') {
+          blob = await genBanana(bc, p);
         } else {
           throw fatalErr(`[${backend}] 该后端尚未实现（待接入），请在设置里换一个已接入的后端`);
         }
       } catch (err) {
+        if (err && err.canceled) return null; // 轮询中途被取消，不算失败也不重试
         const netish = err instanceof TypeError || err.netish === true; // fetch 的 CORS / 网络错误
         if (err.fatal || attempt >= maxAttempts || (netish && attempt >= 2)) throw err;
         await sleep(err.status === 429 ? 15000 : netish ? 1500 * attempt : 2500 * attempt);
@@ -839,6 +1158,12 @@
       const c = backendConf(backend);
       if (!String(c.baseUrl || '').trim()) {
         throw fatalErr(`[${backend}] 未配置服务地址，点右上角「设置」填入`);
+      }
+      if ((backend === 'runninghub' || backend === 'banana') && !String(c.apiKey || '').trim()) {
+        throw fatalErr(`[${backend}] 未配置 API Key，点右上角「设置」填入`);
+      }
+      if (backend === 'runninghub' && !String(c.workflowId || '').trim()) {
+        throw fatalErr('[runninghub] 未配置 workflowId，点右上角「设置」填入 RunningHub 工作流 ID');
       }
       return;
     }

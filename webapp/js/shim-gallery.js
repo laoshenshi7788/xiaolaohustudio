@@ -20,7 +20,8 @@
  *   所以分页与打包一律走 POST body 传参，GET 仅保留默认第 1 页的兜底。
  * - 出图链路（/api/jobs、/api/workflow/step）由 shim-core / shim-data 实现，
  *   本分片只负责在页面上下文里 fetch 触发，不自己调 NovelAI。
- * - 定时任务用 setInterval 每分钟检查，仅在加载了本文件的页面打开期间生效。
+ * - 定时任务用 setInterval 每分钟检查，仅在加载了本文件的页面打开期间生效；
+ *   关掉页面/浏览器后不会在后台运行，需要常驻请用桌面版 scheduler.js。
  */
 (function () {
   'use strict';
@@ -499,6 +500,8 @@
     }
   }
 
+  /* 网页版限制：setInterval 只在当前页面存活期间计时；关掉页面/浏览器后不会在后台运行。
+     要 7×24 常驻请用桌面版 scheduler.js。本文件不注册 Service Worker，也不实现 Periodic Background Sync 调度。 */
   /* 每分钟检查到期任务（20s 轮询 + 分钟去重，和桌面版一致） */
   let lastTickMinute = '';
   setInterval(() => {
@@ -516,7 +519,7 @@
     items: TASKS.map(decorate),
     runningId: running,
     webOnly: true,
-    notice: '定时任务仅在本页打开期间生效',
+    notice: '网页版定时任务仅在页面打开时运行，关掉页面即停止；需要常驻请用桌面版。',
   }));
 
   register('POST', '/api/schedules', async (init) => {

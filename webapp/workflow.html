@@ -367,7 +367,7 @@
       var used = r5.tokens != null ? r5.tokens : estTokens(state.prompt);
       var inRange = used >= tr.min && used <= tr.max;
       body('assemble', '<span class="kv"><i>共</i> ' + (r5.tagCount != null ? r5.tagCount : countTags(state.prompt)) + ' 个 tag · <i>约</i> ' + used +
-        ' token <i>（目标 ' + tr.min + '-' + tr.max + '）</i>' + (inRange ? ' ✓' : '') +
+        ' token（近似估算）<i>（目标 ' + tr.min + '-' + tr.max + '）</i>' + (inRange ? ' ✓' : '') +
         (state.recipe.id ? ' · <i>基于</i> ' + esc(state.recipe.name) : '') + '</span>');
 
       renderOut();

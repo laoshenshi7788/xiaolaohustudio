@@ -1,47 +1,56 @@
 # 小老虎studio
 
-NovelAI 本地出图工作站：画师串配方 + 节流队列 + 内置词库 + 图片逆向 + 对话助手 + 五步提示词工作流。
+NovelAI 出图工作站：画风配方 + 节流队列 + 内置词库 + 图片逆向 + 对话助手 + 五步提示词工作流。
 
-打包成单个 exe，双击即用，不需要装 Node、不需要开命令行窗口；同时提供纯前端网页版，数据全部留在浏览器本地。
+两种形态：
+
+- **桌面版**：打包成单个 `小老虎studio.exe`，双击启动本机服务并自动打开浏览器界面，不需要装 Node。
+- **网页版**：纯静态站点，打开即用，Key / 图片 / 配置全部留在你自己的浏览器里，服务器不采集、不存储。
 
 ![版本](https://img.shields.io/badge/version-1.0.0-d8a95f) ![平台](https://img.shields.io/badge/platform-Windows-lightgrey) ![许可](https://img.shields.io/badge/license-MIT-blue)
 
 - 网页版：https://xiaolaohu-web.pages.dev
+- 广场：https://xiaolaohustudio.cc.cd （Discord 登录后分享配方与作品，可匿名发布）
 - 使用说明：`使用说明.md`
 - 交付说明：`docs/交付说明.md`
 - 未完成清单：`docs/未完成清单.md`
+- 发布流程：`docs/版本与发布流程.md`
 
 ---
 
 ## 功能
 
 **出图**
-- 46 组现成画风配方（3D 写实 / 官方立绘 / 低饱和 / 厚涂 / 赛璐璐 /  photorealism 等），一键套用
-- 画师串预设 + 手动微调，实时看到最终提示词
-- 节流队列：自动按 NovelAI 的速率限制排队，开多少张都不用盯着
-- 实时作品墙，点击看大图、参数、种子
-- 多后端：NovelAI 官方 / SD WebUI / ComfyUI / OpenAI 兼容图像接口，设置里切换
+- 46 组画风配方（3D 写实 / 官方立绘 / 低饱和 / 厚涂 / 赛璐璐 / photorealism 等），一键套用
+- 内置画师库（`artists.js` 50 位）+ 自定义画师导入：支持关键词与风格筛选，也能批量粘贴 / 上传 txt、json、csv 导入画师串（自动识别 `1.75::Artist:xxx::` 这类格式），自带 58 位自定义画师的开发机上合计 108 位
+- 49,856 条 danbooru 词库（11 大类 / 132 子类，含「成人 → 成人向」），支持搜索、分类浏览、提示词模板
+- 节流队列：按 NovelAI 的速率限制排队，出多少张都不用盯着
+- 作品墙 / 图库：看大图、提示词、负面、种子、步数、CFG、采样器，批量下载 ZIP、批量删除
+- 图片逆向：拖入 NovelAI 原始 PNG，读回完整参数；元数据被抹掉时可用本地视觉模型反推
+- 运行统计：成功 / 失败计数、最近失败明细、队列状态
 
-**工作流**
-- 五步链：选配方 → 抽主体 → 定镜头 → 配负面 → 拼接
+**多后端**
+- 已接入：NovelAI 官方 / SD WebUI（A1111、Forge）/ ComfyUI / OpenAI 兼容图像接口（DALL·E、Grok）
+- 占位未接入：RunningHub 云端 ComfyUI、Banana / Gemini / Imagen（设置页可见，但不在可用下拉里）
+- 切换后端后，出图台的参数项会跟着变
+
+**五步提示词工作流**（桌面版与网页版同一套规则）
+- 链路：选配方 → 抽主体 → 定镜头 → 配负面 → 拼接
 - 三种模式：遵循 / 发散 / 简洁
-- token 区间 32–512，默认 220–280；按 22 张样本学到 15 个权重块结构
-- V4.5 / V5 权重语法自动切换
+- 按 22 张 NovelAI 原图学到的 **15 个权重块**结构（配方前 6 块 + 样本后 9 块）
+- token 区间 32–512，默认 220–280，优先填到样本中位 246
+- 双版本：V4.5 用 `1.5::tag::`，V5 用 `1.5:tag`，按当前模型自动切换
+- 规则本体在 `workflow-core.js`，桌面版 `workflow.js` 与网页版 `webapp/js/shim-workflow.js` 共用一份，两端输出逐字符一致（`tests/test-workflow-parity.js` 校验）
 
-**素材**
-- 内置 danbooru 词库 49,856 条（10 大类 / 131 子类），支持搜索、分类浏览、提示词模板
-- 画师库 108 位内置画师，支持关键词、风格筛选
-- 画师串导入：批量粘贴、上传 txt/json/csv、自动识别 `1.75::Artist:xxx::` 等格式
-
-**辅助**
-- 图片逆向：拖入 NovelAI 原始 PNG，读回提示词、负面、种子、步数、CFG、采样器
-- AI 视觉反推：图片被抹掉元数据时，用本地视觉模型（LM Studio / Ollama）反推提示词
-- 对话助手：自然语言改提示词、挑配方、调参数、直接出图（LLM function calling）
-- 运行统计：成功/失败计数、最近失败明细
+**成人词维度**
+- 名单 `data/vocab/adult.json`，由 `scripts/build-adult-vocab.js` 从词库扫描生成：**允许 1,638 条，仅排除未成年相关 95 条**（按用户要求取消了近亲 / 非自愿 / 猎奇题材过滤；未成年是唯一保留的排除项）
+- 分类树里对应「成人 → 成人向」1,638 条，词库页可按类浏览
+- 开关：工作流页「成人词」下拉三档 —— 跟随描述（默认，描述里出现成人词才启用）/ 总是启用 / 关闭
+- 与其他维度同一套规则：进检索候选、进维度候选展示、参与 token 补齐，排序时排在最后；关闭时连模板自带的成人权重块一起过滤
 
 **其他**
-- 自动检测本地代理（10808 / 7890 / 7897 等常见端口）
-- PWA 支持，手机/模拟器可添加到主屏
+- 自动探测本地代理（10808 / 7890 / 7897 等常见端口）
+- PWA 支持，手机可添加到主屏
 - 深色界面，支持窄屏
 
 ---
@@ -50,17 +59,19 @@ NovelAI 本地出图工作站：画师串配方 + 节流队列 + 内置词库 + 
 
 ### 方式一：直接用 exe
 
-1. 下载 `小老虎studio.exe`
-2. 双击运行，浏览器会自动打开界面
-3. 在设置里填入 NovelAI API Key
-4. **国内网络必须先开代理**，程序会自动探测
+1. 下载并解压 `小老虎studio-v1.0.0-win64.zip`，**exe 和 `data/vocab/` 要放在一起**，只拿 exe 会让词库页和工作流的 tag 匹配变空
+2. 双击 `小老虎studio.exe`，浏览器会自动打开 `http://127.0.0.1:7788`
+3. 右上角「设置」→「出图后端」→ 选「NovelAI 官方」→ 填入 `pst-` 开头的持久化令牌
+4. 国内网络要先有可用代理（见下文「代理」）
 
-关闭浏览器窗口即停止服务。
+> **exe 无 Authenticode 签名**，Windows SmartScreen 首次运行会拦一下：点「更多信息」→「仍要运行」即可。
+
+关闭浏览器窗口后，后台服务会自行退出。
 
 ### 方式二：从源码运行
 
 ```bash
-git clone <repo-url>
+git clone https://github.com/laoshenshi7788/xiaolaohustudio.git
 cd nai-studio
 npm install
 node server.js
@@ -70,50 +81,81 @@ node server.js
 
 ### 方式三：网页版
 
-打开 https://xiaolaohu-web.pages.dev 即用；Key、配置、图片全部存在浏览器 `localStorage` / `IndexedDB`，服务器不采集、不存储。换设备用「数据」页导出 / 导入 ZIP。
+打开 https://xiaolaohu-web.pages.dev 即用。Key、配置、图片全部存在浏览器 `localStorage` / `IndexedDB`，换设备时用「数据」页导出 / 导入 ZIP。
 
-网页版源码在 `webapp/`，可直接部署到任意静态服务器：
+网页版源码在 `webapp/`，也可以自己部署：
 
 ```bash
 npx wrangler pages deploy webapp --project-name=xiaolaohu-web --branch=main
 ```
 
+Token 不要写进仓库，`webapp/.wrangler/` 已在 `.gitignore` 里。
+
 ---
 
 ## 配置
 
-配置文件在 exe 同级的 `data/config.json`，也可以在界面「设置」里改。
+桌面版配置文件在 exe 同级 `data/config.json`，也可以直接在界面「设置」里改。
 
 | 项 | 说明 |
 |---|---|
-| `apiKey` | NovelAI 的持久化令牌（设置页可获取） |
+| `apiKey` | NovelAI 持久化令牌，`pst-` 开头 |
 | `proxy` | 代理地址，如 `http://127.0.0.1:10808` |
 | `model` | 默认出图模型，`nai-diffusion-4-5-full` / `nai-diffusion-5-full` |
 | `intervalSeconds` | 出图间隔（秒），默认 50，用于避开限速 |
 | `llm.baseUrl` | 本地模型地址，如 `http://localhost:1235/v1` |
-| `llm.model` | 本地模型名，视觉反推需要多模态模型 |
+| `llm.model` | 本地模型名；视觉反推需要多模态模型 |
+| `backend` | 当前出图后端：`novelai` / `sd-webui` / `comfyui` / `openai-image` |
+
+网页版配置存在浏览器 `localStorage`（key 统一带 `xls_` 前缀），通过「设置」或「数据」页管理。
 
 ### 代理
 
-NovelAI 在国内需要代理。程序启动时会自动探测以下地址，谁通用谁：
+NovelAI 在国内需要代理。程序启动时按顺序探测，谁通用谁：
 
 - 配置里手动填的 `proxy`
 - 环境变量 `HTTPS_PROXY` / `HTTP_PROXY`
 - 常见端口：10808、7890、7897、10809、1080、8080
 
-**必须让代理对本机进程全局生效**（v2rayN 用「系统代理」模式，或 TUN 模式）。
+**代理要对本机进程全局生效**（v2rayN 用「系统代理」或 TUN 模式）。
 
 ---
 
-## 打包
+## 构建
 
 ```bash
 node build-exe.js
 ```
 
-产出 `小老虎studio.exe`（约 86 MB，内含 Node 运行时，单文件免安装）。
+产出 `小老虎studio.exe`（约 88 MB，内含 Node 运行时，单文件免安装）。原理是 esbuild 把服务端打成单文件，再用 Node SEA 注入 node.exe，前端静态资源作为 assets 内嵌。
 
-原理：esbuild 把服务端打成单文件，再用 Node SEA 注入到 node.exe 里，静态资源作为 assets 内嵌。
+---
+
+## 测试与检查
+
+```bash
+npm test     # 跑 tests/ 下所有 test-*.js + 静态资源完整性检查
+npm run check # 全仓库 .js/.mjs 跑 node --check
+```
+
+`tests/run-all.js` 按顺序执行各测试并汇总 PASS / SKIP / FAIL，任一失败退出码为 1。
+
+词库（`webapp/data/vocab/`、`data/vocab/`）被 `.gitignore` 排除，所以 CI 里通常没有。缺词库时相关测试会打印 `SKIP 缺词库` 并跳过断言、以 0 退出；本地有词库时断言照旧严格。
+
+| 测试 | 覆盖 |
+|---|---|
+| `test-shim-core.js` | 网页版核心端点（bootstrap / config / backends / jobs / account / update-check / 404） |
+| `test-shim-data.js` | 词库 / 画师 / 配方端点，与 `server.js` 逐字段对照 |
+| `test-gallery.mjs` | zip 写读往返（CRC / EOCD）+ 图库端点冒烟 + 导入映射 |
+| `test-v5-dual.js` | 46 条配方的 V4.5 → V5 权重转换 |
+| `test-workflow-learned.js` | 学到的 token / tag / 15 权重块结构 |
+| `test-workflow-adult.js` | 成人词名单、排除规则、分类树、检索放行、auto 判定 |
+| `test-workflow-parity.js` | 桌面版与网页版 `assemble` 输出逐字符一致（V4.5/V5 × 成人词开/关） |
+| `asset-check.js` | `public/` 与 `webapp/` 页面引用的本地 js / css 是否都存在 |
+
+`tests/run-all.js` 会自动收进 `tests/` 下所有 `test-*.js` / `test-*.mjs`，新加测试不用改脚本（例如后端视图的 `test-backends.js`）。
+
+CI 在 `.github/workflows/ci.yml`：ubuntu + Node 20/22 矩阵，跑语法检查、全部测试、静态资源检查。测试只用 Node 内置模块，仓库没有 lockfile 时跳过装依赖。
 
 ---
 
@@ -121,36 +163,44 @@ node build-exe.js
 
 ```
 nai-studio/
-├── server.js          # 后端主文件（Express，含出图队列、代理探测、词库接口）
-├── agent.js           # 对话助手与工作流的 LLM 调用与工具定义
-├── workflow.js        # 五步提示词流水线（选配方→挑tag→定镜头→配负面→拼接）
-├── workflow-core.js   # 工作流规则内核（桌面版与网页版共用：权重块模板/token/排序）
+├── server.js          # 后端主文件（Express：出图队列、代理探测、词库/画师/配方接口）
+├── agent.js           # 对话助手的 LLM 调用与工具定义
+├── workflow.js        # 桌面版五步提示词流水线（调用 workflow-core）
+├── workflow-core.js   # 工作流规则内核，桌面版与网页版共用一份
 ├── scheduler.js       # 定时任务调度
-├── recipes.js         # 46 组画风配方
-├── artists.js         # 108 位内置画师
+├── recipes.js         # 46 组画风配方（V4.5 串；V5 由 workflow-core 的 toV5Prompt() 现转）
+├── artists.js         # 内置画师库（50 位 + 风格分组）
 ├── presets.js         # 模型列表、尺寸预设、提示词模板
 ├── quality-presets.js # 按模型版本区分的质量词 / 负面词
 ├── compose.js         # 提示词拼接与权重处理
 ├── methodology.js     # 方法论文本
-├── build-exe.js       # 打包脚本
+├── build-exe.js       # 打包脚本（esbuild + Node SEA）
 ├── sea-config.json    # 打包内嵌清单
-└── public/            # 前端页面
-    ├── index.html     # 出图主界面
-    ├── app.js         # 主逻辑
-    ├── style.css      # 全局样式
-    ├── artists.html   # 画师库
-    ├── inspire.html   # 灵感（配方封面浏览）
-    ├── recipes.html   # 配方库
-    ├── gallery.html   # 图库（批量下载 / 批量删除）
-    ├── vocab.html     # 词库
-    ├── inspect.html   # 图片逆向
-    ├── agent.html     # 对话助手（三模式 + 定时任务）
-    ├── stats.html     # 运行统计
-    ├── about.html     # 关于
-    └── docs.html      # API 文档
+├── scripts/
+│   └── build-adult-vocab.js   # 扫描词库生成 adult.json + 追加分类树
+├── tests/             # 自测：run-all / syntax-check / asset-check + 各 test-*.js
+├── docs/              # 交付说明、未完成清单、广场对接评估、版本与发布流程、接口文档
+├── .github/workflows/ci.yml   # GitHub Actions
+├── public/            # 桌面版前端页面（由 server.js 提供）
+│   ├── index.html     # 出图主界面
+│   ├── app.js         # 主逻辑
+│   ├── style.css      # 全局样式
+│   ├── workflow.html  # 五步工作流
+│   ├── artists.html   # 画师库
+│   ├── inspire.html   # 灵感（配方封面浏览）
+│   ├── recipes.html   # 配方库
+│   ├── gallery.html   # 图库（批量下载 / 删除）
+│   ├── vocab.html     # 词库
+│   ├── inspect.html   # 图片逆向
+│   ├── agent.html     # 对话助手
+│   ├── stats.html     # 运行统计
+│   ├── backends.html  # 出图后端设置
+│   ├── about.html     # 关于
+│   └── docs.html      # API 文档
+└── webapp/            # 纯前端网页版（静态部署，见 webapp/README.md）
 ```
 
-运行时数据在 exe 同级 `data/`：`config.json`、`images/`、`vocab/`、`jobs.json`、`artists.custom.json`、`nai-studio.log`。
+桌面版运行时数据在 exe 同级 `data/`：`config.json`（含 Key）、`images/`、`vocab/`、`jobs.json`、`artists.custom.json`、`nai-studio.log`。
 
 > 词库数据（`data/vocab/`）不随仓库发布。没有词库时「词库」页与工作流的 tag 匹配为空，其余功能不受影响。
 
@@ -158,24 +208,26 @@ nai-studio/
 
 ## API
 
-程序暴露了一套本地 HTTP API，可以给外部程序或模型调用。启动后访问 `/docs` 查看完整文档，请求需带 `Authorization: Bearer <令牌>`。
+程序暴露一套本地 HTTP API，启动后访问 `/docs` 查看完整文档。请求需带 `Authorization: Bearer <令牌>`，令牌在设置页可查看。
 
 ---
 
 ## 更新检查
 
-`server.js` 顶部的 `APP_INFO.repo` 已指向本仓库，「设置 → 关于 → 检查更新」会读取 GitHub Releases 最新版本号做比对。发布新版本时同步改 `version` 并打 tag；fork 后请把 `repo` 改成你自己的 `用户名/仓库名`。
+`server.js` 顶部的 `APP_INFO.repo` 指向本仓库，「设置 → 关于 → 检查更新」会读 GitHub Releases 的最新版本号做比对。发新版本时同步改 `version` 并打 tag（步骤见 `docs/版本与发布流程.md`）；fork 后请把 `repo` 改成你自己的 `用户名/仓库名`。
 
 ---
 
 ## 说明与限制
 
-- 本工具只是 NovelAI 官方 API 的本地客户端，**需要你自己的付费订阅和 API 令牌**
+- 本工具只是各家出图 API 的本地客户端，**需要你自己的订阅和令牌**
 - 请遵守 [NovelAI 服务条款](https://novelai.net/terms)：仅限个人使用，禁止转售、共享令牌、绕过限速
-- 出图速度受官方速率限制，默认间隔 50 秒是保守值，不要调太低
-- 国内网络环境必须先有可用代理，否则一切功能都连不上
-- 桌面版仅支持 Windows（打包依赖 Node SEA）；网页版跨平台，但部分桌面接口不可用
-- exe 未做代码签名，首次运行可能被 SmartScreen 提示「未知发布者」
+- 出图速度受官方速率限制，默认 50 秒间隔是保守值，不要调太低
+- 国内网络必须先有可用代理，否则连不上
+- 桌面版仅支持 Windows（打包依赖 Node SEA）；网页版跨平台，但视觉反推、部分桌面接口不可用，定时任务只在页面打开期间生效
+- 网页版导出的 ZIP 含配置（可能含 Key），不要发到公开群
+- **exe 无 Authenticode 签名**，首次运行 SmartScreen 会提示「未知发布者」，选「仍要运行」
+- token 数是浏览器内近似估算，不是 NovelAI 真实的 T5 分词，实际消耗以官方返回为准
 
 ## 许可
 

@@ -171,6 +171,10 @@
     <div class="btns">
       <button class="btn tiny" id="btnCheck" type="button">检查更新</button>
       <button class="btn tiny ghost" id="btnRepo" type="button" hidden>打开仓库</button>
+      <button class="btn tiny ghost" id="btnReleases" type="button">打开发布页</button>
+    </div>
+    <div class="note" style="font-size:11px;color:var(--dim);margin-top:8px;line-height:1.7">
+      新版 exe 没有 Authenticode 签名，下载后首次运行 Windows SmartScreen 会提示「未知发布者」，点「更多信息 → 仍要运行」即可。
     </div>
     <div class="result" id="result"></div>
   </div>
@@ -281,6 +285,13 @@
     .catch(function () {
       $('#ver').textContent = '读取失败';
     });
+
+  $('#btnReleases').onclick = function () {
+    // 没有配置仓库时退化到项目主页，避免按钮点了没反应
+    var repo = (window.__APP_INFO__ && window.__APP_INFO__.repo) || $('#repo').textContent;
+    var okRepo = /^[\w.-]+\/[\w.-]+$/.test(String(repo || ''));
+    window.open(okRepo ? 'https://github.com/' + repo + '/releases' : 'https://github.com/laoshenshi7788/xiaolaohustudio/releases', '_blank', 'noopener');
+  };
 
   $('#btnCheck').onclick = async function () {
     var out = $('#result');

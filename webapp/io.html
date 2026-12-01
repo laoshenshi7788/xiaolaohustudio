@@ -34,6 +34,14 @@
   .result.new { color: var(--gold); }
   .result.err { color: #e6a196; }
 
+  /* 导出时的 Key 开关：默认不勾，勾选后 ZIP 内会写警告文件 */
+  .keyopt { display: flex; align-items: flex-start; gap: 8px; margin: 4px 0 10px; padding: 8px 10px;
+    border: 1px solid rgba(224,112,94,.45); border-radius: 8px; background: rgba(224,112,94,.08);
+    color: #e6a196; font-size: 12px; line-height: 1.65; cursor: pointer; }
+  .keyopt input { margin-top: 2px; accent-color: #e0705e; }
+  .keyopt b { color: #f0a294; font-weight: 600; }
+  .keyopt span { min-width: 0; }
+
   .ov { display: flex; gap: 8px; flex-wrap: wrap; margin-bottom: 4px; }
   .ov div { font-size: 12px; color: var(--muted); line-height: 1.7; padding: 7px 12px;
     background: #121218; border-radius: 8px; border: 1px solid var(--line); }
@@ -147,17 +155,24 @@
     <p class="note">
       把全部图片和配置打包成一个 ZIP 下载：图片在 <code>images/</code>，配置在 <code>config.json</code>，
       另有 <code>manifest.json</code> 记录版本与导出时间。PNG 原样打包不做二次压缩。
+      默认导出会<b>剔除 Key</b>（NovelAI Key、各后端 Key/Token、LLM Key 等），适合分享或长期备份。
     </p>
     <div class="btns">
       <button class="btn primary" id="btnExport" type="button">导出全部数据（ZIP）</button>
     </div>
+    <label class="keyopt" for="chkExportKeys">
+      <input type="checkbox" id="chkExportKeys" />
+      <span><b>包含 Key（仅自己备份时勾选，分享会泄露）</b><br />
+        默认不勾选：备份会剔除 NovelAI Key、各后端 Key/Token、LLM Key 等敏感字段，其它配置保留。
+        勾选后 ZIP 内会多一个「警告-包含密钥.txt」，请勿把这种备份发给别人。</span>
+    </label>
     <div class="result" id="exportStatus"></div>
   </div>
 
   <div class="card">
     <h4>导入备份</h4>
     <p class="note">
-      选择之前导出的备份 ZIP：图片写回图库，配置合并回本地（同项覆盖）。
+      选择之前导出的备份 ZIP：图片写回图库，配置合并回本地（同项覆盖；备份里没有的 Key 会保留现有值）。
       也兼容桌面版打包的图片 zip——能解析出的图片按 <code>img-原名</code> 入库，
       同名 .json 参数文件会自动映射成图片的提示词与尺寸信息。导入完成后请刷新页面。
     </p>

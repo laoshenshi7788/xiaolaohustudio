@@ -27,17 +27,18 @@ const VOCAB = path.join(VOCAB_DIR, 'danbooru.json');
 const TREE = path.join(VOCAB_DIR, 'tree.json');
 const OUT = path.join(VOCAB_DIR, 'adult.json');
 
-/** 未成年 / 非自愿强迫 / 近亲 / 猎奇：一律不进成人维度 */
+/**
+ * 唯一保留的排除规则：未成年相关。
+ *
+ * 其余成人词条（近亲、非自愿、猎奇等）按用户要求全部放行，不再做题材过滤。
+ * 未成年相关不放行是法律底线，不是产品策略——不要为了「全面删除过滤」把这部分打开。
+ */
 const BLOCK_RE = new RegExp(
   [
     'loli', 'shota', 'lolicon', 'shotacon',
     'child', 'children', 'little_girl', 'little_boy', 'young_girl', 'young_boy',
     'underage', 'minor', 'toddler', 'infant', 'baby_',
-    'schoolgirl_', 'schoolboy_',
-    'rape', 'forced', 'nonconsent', 'non-consent', 'drugged', 'drunk_',
-    'incest', 'brother_and_sister', 'father_and_child', 'mother_and_son',
-    'oyakodon', 'kyoudaidon', 'sibling',
-    'guro', 'amputation', 'necrophil', 'bestiality', 'snuff'
+    'schoolgirl_', 'schoolboy_'
   ].join('|'),
   'i'
 );
@@ -69,8 +70,8 @@ function main() {
 
   const out = {
     generated: new Date().toISOString(),
-    source: 'danbooru 全量词库扫描 + 人工排除规则',
-    note: 'allowed 为可进入工作流成人维度的 tag 名；blocked 为排除项（未成年/强迫/近亲/猎奇）',
+    source: 'danbooru 全量词库扫描 + 仅保留未成年排除项',
+    note: 'allowed 为可进入工作流成人维度的 tag 名；blocked 仅含未成年相关条目（唯一保留的排除规则）',
     count: allowed.length,
     blockedCount: blocked.length,
     allowed: allowed.map((x) => x.n),

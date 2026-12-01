@@ -156,7 +156,7 @@
 
   <div class="aibar" id="aiBar" hidden>
     <button class="btn tiny" id="btnAi" type="button">AI 反推提示词</button>
-    <span class="aihint" id="aiHint">本地视觉模型读图，输出英文 Danbooru tag</span>
+    <span class="aihint" id="aiHint">网页版不提供 AI 反推（无本地视觉模型），需要时请用桌面版</span>
   </div>
 
   <div class="grid" id="result" hidden>
@@ -332,7 +332,7 @@
     $('#aiBar').classList.toggle('hot', barren);
     $('#aiHint').textContent = barren
       ? '这张图没有可读元数据（元数据被抹掉了），点左边用 AI 反推画面内容'
-      : '本地视觉模型读图，输出英文 Danbooru tag';
+      : '网页版不提供 AI 反推（无本地视觉模型），需要时请用桌面版';
 
     $('#pos').textContent = res.prompt || '';
     if (!res.prompt) $('#pos').innerHTML = '<span class="empty">没有读到正面提示词（元数据可能已被抹掉）</span>';
@@ -482,6 +482,10 @@
     }
   }
 
+  // 网页版没有本地视觉模型：按钮置灰并说明原因，避免点了才看到 501
+  $('#btnAi').disabled = true;
+  $('#btnAi').textContent = '网页版不支持 AI 反推';
+  $('#btnAi').title = '需要本地视觉模型，请用桌面版';
   $('#btnAi').addEventListener('click', runVision);
   $('#btnAiCopy').addEventListener('click', function () {
     if (!aiTags.length) return toast('还没有反推结果');
