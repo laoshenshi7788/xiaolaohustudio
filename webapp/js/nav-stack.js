@@ -93,7 +93,7 @@
   }
 
   // ---- 空闲预取：首屏之后把常用页面提前拉进缓存，切换时就不用等网络 ----
-  var prefetchRoutes = ['/agent', '/workflow', '/gallery', '/recipes'];
+  var prefetchRoutes = ['/agent', '/', '/gallery', '/recipes', '/workflow', '/artists', '/inspire', '/vocab', '/inspect', '/stats', '/about', '/method', '/docs', '/io', '/backends'];
   function prefetch() {
     prefetchRoutes.forEach(function (route) {
       if (pageCache[route] || spaHtmlCache[route]) return;
