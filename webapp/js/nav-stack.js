@@ -91,6 +91,30 @@
     document.title = hit.title || document.title;
     return true;
   }
+
+  // ---- 空闲预取：首屏之后把常用页面提前拉进缓存，切换时就不用等网络 ----
+  var prefetchRoutes = ['/agent', '/workflow', '/gallery', '/recipes'];
+  function prefetch() {
+    prefetchRoutes.forEach(function (route) {
+      if (pageCache[route] || spaHtmlCache[route]) return;
+      fetch(route, { credentials: 'same-origin' })
+        .then(function (r) { return r.ok ? r.text() : ''; })
+        .then(function (html) {
+          if (!html) return;
+          keepHtml(route, html);
+          var doc = new DOMParser().parseFromString(html, 'text/html');
+          Array.prototype.slice.call(doc.querySelectorAll('script[src]')).forEach(function (el) {
+            var src = el.getAttribute('src');
+            if (!src || isGlobal(src) || spaScriptCache[src]) return;
+            fetch(src, { credentials: 'same-origin' })
+              .then(function (r) { return r.text(); })
+              .then(function (code) { if (code) spaScriptCache[src] = code; })
+              .catch(function () {});
+          });
+        })
+        .catch(function () {});
+    });
+  }
   function isGlobal(src) {
     return GLOBAL_SCRIPTS.some(function (g) { return src.indexOf(g) >= 0; });
   }
@@ -252,6 +276,9 @@
   window.addEventListener('popstate', function () {
     navigate(location.href, { replace: true });
   });
+
+  if (window.requestIdleCallback) requestIdleCallback(prefetch, { timeout: 2500 });
+  else setTimeout(prefetch, 1500);
 
   window.__spa = { navigate: navigate, boot: window.__spaBoot };
 })();
