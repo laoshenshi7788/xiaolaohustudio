@@ -382,6 +382,13 @@
   }
   bindAutoGen();
 
+  function currentTier() {
+    try {
+      var c = (window.SHIM && SHIM.store) ? SHIM.store.get('config', {}) : {};
+      return (c.llm && c.llm.promptTier) || 'normal';
+    } catch (e) { return 'normal'; }
+  }
+
   // ---- 出图提交（顶层，按钮和自动模式共用） ----
   var VARIANT_POOLS = {
     camera: ['close-up', 'upper body', 'cowboy shot', 'full body', 'from above', 'from below', 'from side', 'dutch angle'],
@@ -656,7 +663,8 @@
         lighting: r3.lighting,
         composition: r3.composition,
         negative: r4.negative,
-        model: MODEL
+        model: MODEL,
+        tier: currentTier()
       });
       typing.remove();
       writeAgentState({ last: { prompt: r5.prompt, negative: r5.negative, recipe: r1.name, at: Date.now() } });
@@ -706,6 +714,23 @@
     addStep('接着上次的请求', '', '<span style="color:var(--dim)">上次没跑完，自动续跑：' + esc(String(p.idea).slice(0, 40)) + '</span>', true);
     send(p.idea);
   }
+
+  (function bindTier(){
+    var el = document.getElementById('tierPick');
+    if (!el) return;
+    try {
+      var c = SHIM.store.get('config', {});
+      el.value = (c.llm && c.llm.promptTier) || 'normal';
+    } catch (e) {}
+    el.addEventListener('change', function () {
+      var cfg = {};
+      try { cfg = SHIM.store.get('config', {}) || {}; } catch (e) {}
+      cfg.llm = Object.assign({}, cfg.llm || {}, { promptTier: el.value });
+      try { SHIM.store.set('config', cfg); } catch (e) {}
+      fetch('/api/config', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ llm: cfg.llm }) }).catch(function () {});
+      addStep('提示词挡位', '', '<span style="color:var(--dim)">已切到 ' + el.options[el.selectedIndex].text + '（下一张生效）</span>', true);
+    });
+  })();
 
   restoreAgentState();
   resumePending();

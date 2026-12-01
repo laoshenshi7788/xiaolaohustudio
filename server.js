@@ -1201,6 +1201,7 @@ function configView() {
       taggerModel: cfg.llm.taggerModel || '',
       strictCandidates: cfg.llm.strictCandidates === undefined ? true : !!cfg.llm.strictCandidates,
       fastDetails: cfg.llm.fastDetails === undefined ? !!cfg.llm.taggerModel : !!cfg.llm.fastDetails,
+      promptTier: cfg.llm.promptTier || 'normal',
       retryTries: cfg.llm.retryTries === undefined ? 3 : cfg.llm.retryTries,
       retryDelayMs: cfg.llm.retryDelayMs === undefined ? 1200 : cfg.llm.retryDelayMs,
       retryDeadlineMs: cfg.llm.retryDeadlineMs === undefined ? 180000 : cfg.llm.retryDeadlineMs,
@@ -1319,6 +1320,7 @@ app.post('/api/config', (req, res) => {
     // 快速模式：镜头/负面跳过模型调用（默认在配了打标模型时开启）
     if (typeof llm.fastDetails === 'boolean') cfg.llm.fastDetails = llm.fastDetails;
     // 模型调用重试：次数 / 退避起点 / 总时限
+    if (typeof llm.promptTier === 'string' && ['light', 'normal', 'rich', 'max'].indexOf(llm.promptTier) >= 0) cfg.llm.promptTier = llm.promptTier;
     if (llm.retryTries != null) cfg.llm.retryTries = Math.max(1, Math.min(6, Number(llm.retryTries) || 3));
     if (llm.retryDelayMs != null) cfg.llm.retryDelayMs = Math.max(200, Math.min(10000, Number(llm.retryDelayMs) || 1200));
     if (llm.retryDeadlineMs != null) cfg.llm.retryDeadlineMs = Math.max(5000, Math.min(600000, Number(llm.retryDeadlineMs) || 180000));

@@ -770,6 +770,16 @@ function sanitizePrompt(prompt, opts) {
   return out.trim();
 }
 
+  const PROMPT_TIERS = {
+    light: { id: 'light', label: '精简', tokenMin: 70, tokenMax: 110, tagHint: '16-30' },
+    normal: { id: 'normal', label: '标准', tokenMin: 110, tokenMax: 175, tagHint: '22-38' },
+    rich: { id: 'rich', label: '丰富', tokenMin: 160, tokenMax: 240, tagHint: '30-48' },
+    max: { id: 'max', label: '拉满', tokenMin: 220, tokenMax: 300, tagHint: '57-95' }
+  };
+  function tierFor(id) {
+    return PROMPT_TIERS[String(id || '').toLowerCase()] || PROMPT_TIERS.normal;
+  }
+
 function assemble(o) {
     const opt = o || {};
     const mdl = String(opt.model || 'nai-diffusion-4-5-full');
@@ -778,8 +788,9 @@ function assemble(o) {
     let tags = sanitizeTags(asArray(opt.tags).map(clean).filter(Boolean)).slice(0, 120);
 
     // token 区间：钳制到 [32, 512]。默认值取 22 张 NAI 原图学到的 220-280。
-    const tMin = Math.max(32, Math.min(512, Number(opt.tokenMin) || NAI_LEARNED.tokens.min));
-    const tMax = Math.max(tMin, Math.min(512, Number(opt.tokenMax) || NAI_LEARNED.tokens.max));
+    const tier = opt.tier ? tierFor(opt.tier) : null;
+    const tMin = Math.max(32, Math.min(512, Number(opt.tokenMin) || (tier ? tier.tokenMin : NAI_LEARNED.tokens.min)));
+    const tMax = Math.max(tMin, Math.min(512, Number(opt.tokenMax) || (tier ? tier.tokenMax : NAI_LEARNED.tokens.max)));
     const mode = MODES[String(opt.mode || '')] || MODES.strict;
     // NSFW 模式：强制开成人维度，并且普通题材词不参与补齐
     const adultOnly = !!mode.adultOnly;
@@ -905,6 +916,8 @@ function assemble(o) {
   return {
     MODES,
     NAI_LEARNED,
+    PROMPT_TIERS,
+    tierFor,
     NAI_BLOCK_TEMPLATES_V4,
     NAI_BLOCK_TEMPLATES_V5,
     DIMENSIONS,
