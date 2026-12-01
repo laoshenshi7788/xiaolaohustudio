@@ -223,6 +223,17 @@
   <button class="mbtn on" data-mode="strict" type="button">遵循</button>
   <button class="mbtn" data-mode="expand" type="button">发散</button>
   <button class="mbtn" data-mode="simple" type="button">简洁</button>
+<span class="autogen" style="display:inline-flex;align-items:center;gap:6px;font-size:12px;color:var(--muted)">
+    <label style="display:inline-flex;align-items:center;gap:4px;cursor:pointer">
+      <input id="autoGen" type="checkbox" checked /> 生成后自动出图
+    </label>
+    <select id="autoCount" title="每次提交几张" style="background:#14141a;color:var(--text);border:1px solid var(--line);border-radius:6px;padding:2px 5px;font-size:11.5px">
+      <option value="1">1 张</option>
+      <option value="2">2 张</option>
+      <option value="3">3 张</option>
+      <option value="4">4 张</option>
+    </select>
+  </span>
   <span class="spacer"></span>
   <button class="ghost" id="btnSched" type="button">定时</button>
   <button class="ghost" id="btnClear" type="button">清空</button>
@@ -326,6 +337,36 @@
     }).join('') + '</div>';
   }
 
+  // 自动出图开关：默认开，选择记在 localStorage；自动提交会消耗出图额度
+  function autoGenOn() {
+    var el = document.getElementById('autoGen');
+    if (el) return el.checked;
+    try { return localStorage.getItem('xls_agent_auto') !== '0'; } catch (e) { return true; }
+  }
+  function autoCount() {
+    var el = document.getElementById('autoCount');
+    var n = el ? parseInt(el.value, 10) : 1;
+    return Math.max(1, Math.min(4, isNaN(n) ? 1 : n));
+  }
+  function bindAutoGen() {
+    var el = document.getElementById('autoGen');
+    var cnt = document.getElementById('autoCount');
+    if (!el) return;
+    try {
+      var saved = localStorage.getItem('xls_agent_auto');
+      if (saved !== null) el.checked = saved !== '0';
+      var savedN = localStorage.getItem('xls_agent_auto_count');
+      if (savedN && cnt) cnt.value = savedN;
+    } catch (e) {}
+    el.addEventListener('change', function () {
+      try { localStorage.setItem('xls_agent_auto', el.checked ? '1' : '0'); } catch (e) {}
+    });
+    if (cnt) cnt.addEventListener('change', function () {
+      try { localStorage.setItem('xls_agent_auto_count', String(autoCount())); } catch (e) {}
+    });
+  }
+  bindAutoGen();
+
   async function callStep(payload) {
     var r = await fetch('/api/workflow/step', {
       method: 'POST',
@@ -354,38 +395,51 @@
     list.appendChild(w);
     scroll();
 
-    w.querySelector('#btnGen').onclick = async function () {
-      var btn = this;
-      btn.disabled = true;
-      btn.textContent = '提交中…';
-      try {
-        var r = await fetch('/api/jobs', {
-          method: 'POST',
-          headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify({
-            prompt: prompt,
-            negative: negative,
-            model: 'nai-diffusion-4-5-full',
-            size: '832x1216',
-            count: 1,
-            steps: 28,
-            guidance: 5.5,
-            sampler: 'k_euler',
-            noiseSchedule: 'karras',
-            ucPreset: 1,
-            qualityToggle: true,
-            seed: -1
-          })
+    var submitJob = function (promptText, negText, count, btn) {
+      var body = {
+        prompt: promptText,
+        negative: negText,
+        model: 'nai-diffusion-4-5-full',
+        size: '832x1216',
+        count: count || 1,
+        steps: 28,
+        guidance: 5.5,
+        sampler: 'k_euler',
+        noiseSchedule: 'karras',
+        ucPreset: 1,
+        qualityToggle: true,
+        seed: -1
+      };
+      if (btn) { btn.disabled = true; btn.textContent = '提交中…'; }
+      return fetch('/api/jobs', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify(body)
+      }).then(function (r) {
+        return r.json().catch(function () { return {}; }).then(function (d) {
+          if (!r.ok || d.ok === false) throw new Error(d.message || ('HTTP ' + r.status));
+          if (btn) btn.textContent = '已提交 ' + body.count + ' 张';
+          return d;
         });
-        var d = await r.json().catch(function () { return {}; });
-        if (!r.ok || d.ok === false) throw new Error(d.message || 'HTTP ' + r.status);
-        btn.textContent = '已提交';
-      } catch (e) {
-        btn.disabled = false;
-        btn.textContent = '直接出图';
+      }).catch(function (e) {
+        if (btn) { btn.disabled = false; btn.textContent = '直接出图'; }
         addStep('出图失败', '', '<span style="color:#e6a196">' + esc(e.message) + '</span>');
-      }
+        throw e;
+      });
     };
+
+    w.querySelector('#btnGen').onclick = function () {
+      var btn = this;
+      submitJob(prompt, negative, autoCount(), btn).catch(function () {});
+    };
+
+    // 自动模式：生成完直接提交，不再等用户点
+    if (autoGenOn()) {
+      var ab = w.querySelector('#btnGen');
+      submitJob(prompt, negative, autoCount(), ab).then(function () {
+        addStep('已自动提交出图', '', '<span style="color:var(--dim)">' + autoCount() + ' 张，完成后到图库看</span>');
+      }).catch(function () {});
+    }
     w.querySelector('#btnFill').onclick = function () {
       if (window.parent && window.parent !== window) {
         window.parent.postMessage({ type: 'nai-apply-inspect', prompt: prompt, negative: negative, withParams: false }, location.origin);
