@@ -131,6 +131,14 @@ node build-exe.js
 
 ---
 
+## 提示词增强（这轮新增）
+
+- **打标模型（可选）**：设置里多一个「打标模型」输入框。填了模型名（例如自带 `### Input / ### Tags` 模板的 tag 专用小模型）后，抽主体这一步改走 `/completions`，描述直接变 tag 列表，程序只做词库校验、去冲突和维度补齐；留空则仍用通用模型按 JSON 作答。桌面版写在 `data/config.json` 的 `llm.taggerModel`，网页版存在 localStorage。
+- **Danbooru 别名 / 蕴含**：`scripts/fetch-danbooru-meta.js` 从官方 `tag_aliases` / `tag_implications` 拉取，裁成 `data/vocab/tagmeta.json`（当前 11,150 条别名 / 10,949 条蕴含，797 KB）。别名把 `longhair` 这类写法映射回 `long_hair`；蕴含把 `kimono → japanese_clothes`、`bamboo_forest → bamboo` 这类「画到就该带」的词补齐，只在 token 有余量时补，并遵守成人词开关。
+- **NSFW 分级 tag**：NSFW 模式会自动补 `nsfw`，对应 NovelAI V5 指南里「按画面内容显式标分级」的做法。
+- **结构化输出**：本地端点若是 Ollama（11434 端口）会自动带 `response_format: json_schema`，减少「模型不吐 JSON」的失败；也可以用配置项 `llm.structured` 强制开关（LM Studio 这类对 schema 支持不稳的端点建议关）。
+- **被丢弃的 tag 会回报**：抽主体接口返回 `dropped` / `droppedTags`，模型给出但词库里没有的词不再静默消失。
+
 ## 测试与检查
 
 ```bash

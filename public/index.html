@@ -460,6 +460,10 @@
             <datalist id="llmModelList"></datalist>
           </label>
           <label class="field">
+            <span class="field-label">打标模型 <em>可选 · BooruNL 这类只吐 tag 的小模型</em></span>
+            <input id="llmTaggerModel" list="llmModelList" type="text" placeholder="留空 = 用上面的通用模型；填了就只查 tag" />
+          </label>
+          <label class="field">
             <span class="field-label">API Key <em id="llmKeyHint">本地可空</em></span>
             <input id="llmApiKey" type="password" autocomplete="off" placeholder="bios-..." />
           </label>

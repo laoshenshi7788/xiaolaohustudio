@@ -30,6 +30,7 @@ const {
   asArray,
   clean,
   retrieveTags,
+  parseTagList,
   buildVocabSet,
   markAdultTags,
   adultEnabled,
@@ -56,6 +57,19 @@ module.exports = function registerWorkflow(app, ctx) {
 
   let VOCAB = null;
   let ADULT_NAMES = null;
+  let TAGMETA = null;
+
+  /** Danbooru 别名 / 蕴含表（scripts/fetch-danbooru-meta.js 生成），没有就空着 */
+  function tagMeta() {
+    if (TAGMETA) return TAGMETA;
+    try {
+      const j = JSON.parse(fs.readFileSync(path.join(DATA_DIR, 'vocab', 'tagmeta.json'), 'utf8'));
+      TAGMETA = { aliases: j.aliases || {}, implications: j.implications || {} };
+    } catch (e) {
+      TAGMETA = { aliases: {}, implications: {} };
+    }
+    return TAGMETA;
+  }
 
   /** 成人词名单（data/vocab/adult.json 的 allowed），读不到就当空名单 */
   function adultNames() {
@@ -123,6 +137,19 @@ module.exports = function registerWorkflow(app, ctx) {
     return (cfg.llm && cfg.llm.model) || 'gemma4-12b-qat-uncensored-hauhaucs-balanced';
   }
 
+  /**
+   * 专用打标模型（可选）。BooruNL-0.8B 这类模型只要一句「描述」就吐 tag，
+   * 比让 12B 通用模型按 JSON 作答快一个数量级，也更容易出干净结果。
+   * 配置：llm.taggerModel（模型名）+ llm.taggerBaseUrl（默认同 llm.baseUrl）
+   */
+  function taggerModel() {
+    return String((cfg.llm && cfg.llm.taggerModel) || '').trim();
+  }
+  function taggerBase() {
+    const u = (cfg.llm && cfg.llm.taggerBaseUrl) || baseUrl();
+    return String(u).replace(/\/+$/, '');
+  }
+
   function isLocal(url) {
     try {
       const h = new URL(url).hostname;
@@ -171,8 +198,33 @@ module.exports = function registerWorkflow(app, ctx) {
     };
 
     const local = isLocal(base);
+    // 结构化输出：Ollama / 新版 llama.cpp 支持 response_format: json_schema，
+    // 能显著减少「模型不吐 JSON」的失败。默认对 Ollama 端口自动启用，
+    // 也可以用 cfg.llm.structured = true/false 强制。
+    const structuredWanted = cfg.llm && typeof cfg.llm.structured === 'boolean'
+      ? cfg.llm.structured
+      : /:(11434)\b/.test(base);
+    const schemaVariant = structuredWanted
+      ? [{
+          ...body,
+          reasoning_effort: 'none',
+          response_format: {
+            type: 'json_schema',
+            json_schema: {
+              name: 'tags',
+              strict: true,
+              schema: {
+                type: 'object',
+                properties: { tags: { type: 'array', items: { type: 'string' } } },
+                required: ['tags'],
+                additionalProperties: false
+              }
+            }
+          }
+        }]
+      : [];
     const variants = local
-      ? [{ ...body, reasoning_effort: 'none' }, { ...body }]
+      ? [...schemaVariant, { ...body, reasoning_effort: 'none' }, { ...body }]
       : [
           { ...body, reasoning_effort: 'none' },
           { ...body, response_format: { type: 'json_object' }, reasoning_effort: 'none' },
@@ -279,6 +331,41 @@ module.exports = function registerWorkflow(app, ctx) {
 
   /* ---------------- 步骤 2：抽主体 ---------------- */
 
+  /**
+   * 用打标模型直接生成 tag：走 /completions（这类模型是 base 模型 + 固定模板，
+   * 走 chat 模板反而会掉质量），prompt 按 BooruNL 的 README 写。
+   */
+  async function llmTags(idea) {
+    const model = taggerModel();
+    if (!model) return null;
+    const url = taggerBase() + '/completions';
+    const headers = { 'Content-Type': 'application/json' };
+    if (cfg.llm && cfg.llm.apiKey) headers.Authorization = `Bearer ${cfg.llm.apiKey}`;
+    const body = {
+      model,
+      prompt: `### Input:\nTag this prompt: ${idea}\n### Tags:\n`,
+      max_tokens: 300,
+      temperature: 0.05,
+      top_p: 0.9,
+      repeat_penalty: 1.3,
+      stream: false
+    };
+    const r = await doFetch(url, {
+      method: 'POST',
+      headers,
+      body: JSON.stringify(body),
+      signal: AbortSignal.timeout(TIMEOUT_LOCAL)
+    });
+    if (!r.ok) {
+      const t = await r.text().catch(() => '');
+      throw new Error(`打标模型 HTTP ${r.status} ${t.slice(0, 120)}`);
+    }
+    const data = await r.json();
+    const text = (data && data.choices && data.choices[0] && (data.choices[0].text || '')) || '';
+    const tags = parseTagList(text);
+    return tags.length ? tags : null;
+  }
+
   async function stepExtractSubject(idea, mode = 'strict', adult = false) {
     const m = MODES[mode] || MODES.strict;
     // 先从词库检索候选，再让模型从中挑选——模型没有创作权，只有选择权
@@ -290,6 +377,43 @@ module.exports = function registerWorkflow(app, ctx) {
     }
     if (!cands.length) {
       return { data: { tags: ['best quality', 'highly detailed'], candidates: [], source: 'empty', mode }, via: 'fallback' };
+    }
+
+    // 配了打标模型就走它：描述直接变 tag 列表，程序只做词库校验和维度补齐
+    if (taggerModel()) {
+      try {
+        const tagged = await llmTags(idea);
+        if (tagged && tagged.length) {
+          const allowed = new Set(cands.map((v) => v.n));
+          const vocabOk = new Set(loadVocab().map((v) => v.n));
+          const adultSet = adultNames();
+          const droppedTags = [];
+          let tags = tagged.filter((t) => {
+            const keep = allowed.has(t) || vocabOk.has(t);
+            if (!keep) {
+              // 打标模型给出但词库里没有的词：记下来告诉用户，别静默丢
+              if (droppedTags.length < 10) droppedTags.push(t);
+              return false;
+            }
+            if (adultSet.has(t) && !adult) {
+              if (droppedTags.length < 10) droppedTags.push(t);
+              return false;
+            }
+            return true;
+          });
+          tags = dropConflicts(tags);
+          tags = fillByDimension(tags, cands, m);
+          tags = dropConflicts(tags).slice(0, m.max);
+          if (tags.length) {
+            return {
+              data: { tags, candidates: brief, source: 'tagger', mode, tagged: tagged.length, filled: tags.length, dropped: droppedTags.length, droppedTags },
+              via: 'model'
+            };
+          }
+        }
+      } catch (e) {
+        // 打标模型挂了就退回原来的 chat 挑选路径
+      }
     }
 
     const groups = candidatesByDimension(cands);
@@ -332,7 +456,7 @@ module.exports = function registerWorkflow(app, ctx) {
       tags = dropConflicts(tags).slice(0, m.max);
       if (tags.length) {
         return {
-          data: { tags, candidates: brief, source: 'vocab', mode, added: extra.length, filled: tags.length - beforeFill },
+          data: { tags, candidates: brief, source: 'vocab', mode, added: extra.length, filled: tags.length - beforeFill, dropped: picked.length - tags.length },
           via: 'model'
         };
       }
@@ -426,6 +550,8 @@ module.exports = function registerWorkflow(app, ctx) {
       idea,
       adult,
       isAdultTag,
+      aliases: tagMeta().aliases,
+      implications: tagMeta().implications,
       camera: b.camera,
       lighting: b.lighting,
       composition: b.composition,

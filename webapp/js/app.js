@@ -1359,6 +1359,7 @@ function openSettings() {
   $('#llmEnabled').checked = !!llm.enabled;
   $('#llmBaseUrl').value = llm.baseUrl || '';
   $('#llmModel').value = llm.model || '';
+  if ($('#llmTaggerModel')) $('#llmTaggerModel').value = llm.taggerModel || '';
   $('#llmModelList').innerHTML = '';
   $('#llmApiKey').value = '';
   $('#llmKeyHint').textContent = llm.keyHint || preset.keyHint || '按接口要求填';
@@ -1388,6 +1389,7 @@ function collectLlm() {
     enabled: $('#llmEnabled').checked,
     preset: $('#llmPreset').value,
     baseUrl: $('#llmBaseUrl').value.trim(),
+    taggerModel: $('#llmTaggerModel') ? $('#llmTaggerModel').value.trim() : '',
     model: $('#llmModel').value.trim(),
     apiKey: $('#llmApiKey').value.trim(),
     extraBody: $('#llmExtraBody').value.trim()

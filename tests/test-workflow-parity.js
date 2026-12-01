@@ -67,6 +67,10 @@ function runWeb(model, adult) {
     store: { get: (k, def) => (k === 'config' ? { llm: { baseUrl: 'http://127.0.0.1:1/v1', model: 'offline-test' } } : def) },
     register: (method, p, handler) => { handlers[p] = handler; },
     realFetch: async (url) => {
+      if (String(url).includes('tagmeta.json')) {
+        const text = fs.readFileSync(path.join(SRC, 'data/vocab/tagmeta.json'), 'utf8');
+        return { ok: true, json: async () => JSON.parse(text) };
+      }
       if (String(url).includes('adult.json')) {
         const text = fs.readFileSync(VOCAB['adult.json'], 'utf8');
         return { ok: true, json: async () => JSON.parse(text) };

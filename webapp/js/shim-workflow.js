@@ -37,7 +37,7 @@
   const {
     MODES, NAI_LEARNED, DIMENSIONS, CAMERA, LIGHTING, COMPOSITION, NEGATIVE_POOL,
     asArray, clean, retrieveTags, buildVocabSet, validateTags, candidatesByDimension,
-    dropConflicts, fillByDimension, assemble, markAdultTags, adultEnabled
+    dropConflicts, fillByDimension, assemble, markAdultTags, adultEnabled, parseTagList
   } = CORE;
 
   /* ---------------- 配置 ---------------- */
@@ -165,6 +165,7 @@
   let VOCAB = null;
   let VOCAB_LOADING = null;
   let ADULT_SET = new Set();
+  let TAGMETA = { aliases: {}, implications: {} };
   /** 成人词名单单独一份，加载失败就只是不开成人维度，不影响其余维度 */
   async function loadAdult(vocab) {
     try {
@@ -173,6 +174,14 @@
       const j = await r.json();
       ADULT_SET = new Set((j && j.allowed) || []);
       markAdultTags(vocab, ADULT_SET);
+      // 别名 / 蕴含表：拿不到就空着，不影响主流程
+      try {
+        const mr = await realFetch('data/vocab/tagmeta.json', { cache: 'force-cache' });
+        if (mr.ok) {
+          const mj = await mr.json();
+          TAGMETA = { aliases: mj.aliases || {}, implications: mj.implications || {} };
+        }
+      } catch (e) { /* 没有就算了 */ }
     } catch (e) {
       /* 没名单就不启用成人维度 */
     }
@@ -202,6 +211,47 @@
     return VOCAB_LOADING;
   }
 
+
+  /* ---------------- 专用打标模型（BooruNL 这类）：描述直接变 tag ---------------- */
+
+  function taggerModel() {
+    const c = (store.get('config', {}) || {}).llm || {};
+    return String(c.taggerModel || '').trim();
+  }
+  function taggerBase() {
+    const c = (store.get('config', {}) || {}).llm || {};
+    return String(c.taggerBaseUrl || c.baseUrl || 'http://localhost:1234/v1').replace(/\/+$/, '');
+  }
+
+  /**
+   * 走 /completions（base 模型 + 固定模板，聊天模板反而会掉质量），
+   * prompt 按 BooruNL README 的 ### Input / ### Tags 格式。
+   */
+  async function llmTags(idea) {
+    const model = taggerModel();
+    if (!model) return null;
+    const c = (store.get('config', {}) || {}).llm || {};
+    const headers = { 'Content-Type': 'application/json' };
+    if (c.apiKey) headers.Authorization = `Bearer ${c.apiKey}`;
+    const r = await realFetch(taggerBase() + '/completions', {
+      method: 'POST',
+      headers,
+      body: JSON.stringify({
+        model,
+        prompt: `### Input:\nTag this prompt: ${idea}\n### Tags:\n`,
+        max_tokens: 300,
+        temperature: 0.05,
+        top_p: 0.9,
+        repeat_penalty: 1.3,
+        stream: false
+      })
+    });
+    if (!r.ok) throw new Error('打标模型 HTTP ' + r.status);
+    const d = await r.json();
+    const text = (d && d.choices && d.choices[0] && d.choices[0].text) || '';
+    const tags = parseTagList(text);
+    return tags.length ? tags : null;
+  }
 
   /** 检索交给共享内核：桌面版和网页版用同一份打分规则；adultOnly = NSFW 模式 */
   async function retrieve(idea, limit, adult, adultOnly) {
@@ -290,6 +340,44 @@
       return { data: { tags: ['best quality', 'highly detailed'], candidates: [], source: 'empty', mode }, via: 'fallback' };
     }
 
+    // 配了打标模型就走它：描述直接变 tag 列表，程序只做词库校验、去冲突和维度补齐
+    if (taggerModel()) {
+      try {
+        const tagged = await llmTags(idea);
+        if (tagged && tagged.length) {
+          const vocab = await loadVocab();
+          const vocabOk = new Set(vocab.map((v) => v.n));
+          const allowed = new Set(cands.map((v) => v.n));
+          const adultSet = new Set(vocab.filter((v) => v.adult).map((v) => v.n));
+          const droppedTags = [];
+          let tags = tagged.filter((t) => {
+            const keep = allowed.has(t) || vocabOk.has(t);
+            if (!keep || (adultSet.has(t) && !adult)) {
+              if (droppedTags.length < 10) droppedTags.push(t);
+              return false;
+            }
+            return true;
+          });
+          tags = dropConflicts(tags);
+          tags = fillByDimension(tags, cands, m);
+          tags = dropConflicts(tags).slice(0, m.max);
+          if (tags.length) {
+            return {
+              data: {
+                tags, candidates: brief, source: 'tagger', mode,
+                tagged: tagged.length, filled: tags.length,
+                dropped: droppedTags.length, droppedTags
+              },
+              via: 'model'
+            };
+          }
+        }
+      } catch (e) {
+        /* 打标模型挂了就退回 chat 路径 */
+      }
+    }
+
+    const brief = cands.slice(0, 32).map((v) => ({ n: v.n, t: v.t }));
     const groups = candidatesByDimension(cands);
     // 每维度只展示 12 个候选：够挑即可，太长会把小模型的 max_tokens 烧在重复 token 上
     const list = DIMENSIONS
@@ -315,7 +403,6 @@
       '只输出 JSON：{"tags":["tag1","tag2",...]}'
     ].filter(Boolean).join('\n');
     const user = `描述：${idea}\n\n候选（按维度，tag(中文)）：\n${list}`;
-    const brief = cands.slice(0, 32).map((v) => ({ n: v.n, t: v.t }));
 
     try {
       // 只让模型吐核心 tag（12-16 个），max_tokens 给 400 足够，避免长输出超时
@@ -421,6 +508,8 @@
       idea,
       adult,
       isAdultTag,
+      aliases: TAGMETA.aliases,
+      implications: TAGMETA.implications,
       camera: b.camera,
       lighting: b.lighting,
       composition: b.composition,

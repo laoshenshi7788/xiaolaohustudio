@@ -410,6 +410,28 @@
     return out;
   }
 
+  /**
+   * 解析「逗号分隔的 tag 列表」——专给打标模型（BooruNL 这类只输出 tag 的模型）用。
+   * 兼容换行分隔、带序号/项目符号、带下划线或空格、首尾标点。
+   */
+  function parseTagList(text, limit = 200) {
+    const raw = String(text || '').replace(/```[\s\S]*?```/g, (m) => m.replace(/```/g, ''));
+    const out = [];
+    for (const part of raw.split(/[,，\n;；]/)) {
+      const t = part
+        .replace(/^[*\-\d.\s\)]+/, '')
+        .replace(/["'`。.!?]+$/g, '')
+        .trim()
+        .toLowerCase();
+      if (!t || t.length > 80) continue;
+      const name = t.replace(/\s+/g, '_');
+      if (!/^[a-z0-9_:()'&.\-]+$/.test(name)) continue;
+      if (!out.includes(name)) out.push(name);
+      if (out.length >= limit) break;
+    }
+    return out;
+  }
+
   /** 只保留词库里真实存在的 tag，顺手把空格规范成下划线 */
   function validateTags(tags, vocabSet) {
     const set = vocabSet || new Set();
@@ -473,6 +495,55 @@
     if (m === 'on') return true;
     if (m === 'off') return false;
     return detectAdult(idea, vocab);
+  }
+
+  /* ---------------- 别名 / 蕴含（Danbooru 元数据） ----------------
+   *
+   * 数据来自 scripts/fetch-danbooru-meta.js（Danbooru tag_aliases / tag_implications）。
+   * 别名：模型写出了别名（longhair / blushing）时映射回正式 tag，词库命中率能上去。
+   * 蕴含：像 kimono → japanese_clothes 这种「画到这个就该带那个」的关系，
+   *       补进去能让提示词更完整；只在 token 还有余量时补，且不越过成人词开关。
+   */
+
+  /** 把别名换成正式 tag，并去重（顺序保留第一次出现的位置） */
+  function applyAliases(tags, aliases) {
+    const map = aliases || {};
+    const out = [];
+    for (const raw of (Array.isArray(tags) ? tags : [])) {
+      const t = String(raw || '').trim().toLowerCase().replace(/\s+/g, '_');
+      if (!t) continue;
+      const canonical = map[t] || t;
+      if (!out.includes(canonical)) out.push(canonical);
+    }
+    return out;
+  }
+
+  /**
+   * 按蕴含关系补齐 tag。
+   * @param {string[]} tags
+   * @param {object} implications  { tag: [应一起出现的 tag] }
+   * @param {object} opts { max, adult, isAdultTag, conflictsWith }
+   */
+  function expandImplications(tags, implications, opts) {
+    const map = implications || {};
+    const o = opts || {};
+    const max = Number.isFinite(o.max) ? o.max : 12;
+    const adultOn = !!o.adult;
+    const isAdultTag = typeof o.isAdultTag === 'function' ? o.isAdultTag : () => false;
+    const out = [...(Array.isArray(tags) ? tags : [])];
+    let added = 0;
+    for (const t of [...out]) {
+      if (added >= max) break;
+      for (const implied of (map[t] || [])) {
+        if (added >= max) break;
+        if (out.includes(implied)) continue;
+        if (!adultOn && isAdultTag(implied)) continue;
+        if (out.some((x) => sameFamily(x, implied))) continue;
+        out.push(implied);
+        added++;
+      }
+    }
+    return out;
   }
 
   /* ---------------- 维度分组 / 兜底补齐 ---------------- */
@@ -639,6 +710,16 @@
     const adultOnly = !!mode.adultOnly;
     const adultOn = adultOnly || !!opt.adult;
 
+    // 别名归一 + 蕴含补齐：都在 token 预算之前做，补进来的词也吃预算
+    if (opt.aliases) tags = applyAliases(tags, opt.aliases);
+    if (opt.implications) {
+      tags = expandImplications(tags, opt.implications, {
+        max: 10,
+        adult: adultOn,
+        isAdultTag: opt.isAdultTag
+      });
+    }
+
     // 学到的顺序：质量/风格/画师权重块 → 细节权重块 → 反风格块 → 普通 tag。
     // V5 取 promptV5（单冒号权重），V4.5 取 prompt（双冒号权重）。
     const recipePrompt = recipePromptFor(recipe, v5);
@@ -651,14 +732,18 @@
     );
     // 样本里是 15 个权重块；配方自己带的块先数出来，脚手架只补差额，避免总块数超到 20
     const recipeBlocks = countWeighted(basePrompt, v5).blocks;
-    const scaffold = buildScaffold(basePrompt, v5, tMax, {
+    // NSFW 模式补上分级 tag，官方指南里这是显式标注项
+    const withRating = mode.adultOnly && !promptHasTag(basePrompt, 'nsfw')
+      ? `${basePrompt}, nsfw`
+      : basePrompt;
+    const scaffold = buildScaffold(withRating, v5, tMax, {
       adult: adultOn,
       isAdultTag: opt.isAdultTag,
       budget: Math.max(0, NAI_LEARNED.blocks.total - (recipeBlocks || 6))
     });
 
     // 固定部分（权重块 + 镜头/光线/构图）先算 token，tag 预算 = 目标区间 - 固定部分
-    const fixed = [basePrompt, scaffold];
+    const fixed = [withRating, scaffold];
     if (opt.camera) fixed.push(String(opt.camera));
     if (opt.lighting) fixed.push(String(opt.lighting));
     if (opt.composition) fixed.push(String(opt.composition));
@@ -708,7 +793,7 @@
     }
     for (const t of tags) if (!used.has(t)) ordered.push(t);
 
-    const parts = [basePrompt];
+    const parts = [withRating];
     if (scaffold) parts.push(scaffold);
     if (ordered.length) parts.push(ordered.join(', '));
     if (opt.camera) parts.push(String(opt.camera));
@@ -773,6 +858,9 @@
     dimensionTags,
     retrieveTags,
     validateTags,
+    parseTagList,
+    applyAliases,
+    expandImplications,
     buildVocabSet,
     markAdultTags,
     detectAdult,

@@ -1198,6 +1198,7 @@ function openSettings() {
 
   $('#llmEnabled').checked = !!llm.enabled;
   $('#llmBaseUrl').value = llm.baseUrl || '';
+  if ($('#llmTaggerModel')) $('#llmTaggerModel').value = llm.taggerModel || '';
   $('#llmModel').value = llm.model || '';
   $('#llmModelList').innerHTML = '';
   $('#llmApiKey').value = '';
@@ -1229,6 +1230,7 @@ function collectLlm() {
     enabled: $('#llmEnabled').checked,
     preset: $('#llmPreset').value,
     baseUrl: $('#llmBaseUrl').value.trim(),
+    taggerModel: $('#llmTaggerModel') ? $('#llmTaggerModel').value.trim() : ((S.config.llm && S.config.llm.taggerModel) || ''),
     model: $('#llmModel').value.trim(),
     apiKey: $('#llmApiKey').value.trim(),
     extraBody: $('#llmExtraBody').value.trim()
