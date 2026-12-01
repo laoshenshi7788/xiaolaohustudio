@@ -58,7 +58,7 @@
     if (llm.model && String(llm.model).trim()) return String(llm.model).trim();
     // 没填模型就拉列表，跳过 embedding 类，取第一个能聊天的
     const headers = llm.apiKey ? { Authorization: `Bearer ${llm.apiKey}` } : {};
-    const r = await realFetch(`${base}/models`, { headers });
+    const r = await (window.cacheDataFetch || realFetch)(`${base}/models`, { headers });
     if (!r.ok) throw new Error(`拉取模型列表失败（HTTP ${r.status}），请在设置里填模型名`);
     const d = await r.json();
     const list = (d.data || []).map((m) => m.id).filter((id) => !/embed|rerank/i.test(id));
@@ -171,7 +171,7 @@
       const ctrl = new AbortController();
       const timer = setTimeout(() => ctrl.abort(), timeoutMs);
       try {
-        const r = await realFetch(url, {
+        const r = await (window.cacheDataFetch || realFetch)(url, {
           method: 'POST', headers, body: JSON.stringify(body), signal: ctrl.signal
         });
         if (!r.ok) {
@@ -207,14 +207,14 @@
   /** 成人词名单单独一份，加载失败就只是不开成人维度，不影响其余维度 */
   async function loadAdult(vocab) {
     try {
-      const r = await realFetch('data/vocab/adult.json', { cache: 'force-cache' });
+      const r = await (window.cacheDataFetch || realFetch)('data/vocab/adult.json', { cache: 'force-cache' });
       if (!r.ok) return vocab;
       const j = await r.json();
       ADULT_SET = new Set((j && j.allowed) || []);
       markAdultTags(vocab, ADULT_SET);
       // 别名 / 蕴含表：拿不到就空着，不影响主流程
       try {
-        const mr = await realFetch('data/vocab/tagmeta.json', { cache: 'force-cache' });
+        const mr = await (window.cacheDataFetch || realFetch)('data/vocab/tagmeta.json', { cache: 'force-cache' });
         if (mr.ok) {
           const mj = await mr.json();
           TAGMETA = { aliases: mj.aliases || {}, implications: mj.implications || {} };
@@ -235,7 +235,7 @@
   async function loadVocab() {
     if (VOCAB) return VOCAB;
     if (!VOCAB_LOADING) {
-      VOCAB_LOADING = realFetch('data/vocab/danbooru.json', { cache: 'force-cache' })
+      VOCAB_LOADING = (window.cacheDataFetch || realFetch)('data/vocab/danbooru.json', { cache: 'force-cache' })
         .then((r) => {
           if (!r.ok) throw new Error('词库加载失败：HTTP ' + r.status);
           return r.json();
@@ -284,7 +284,7 @@
     const c = (store.get('config', {}) || {}).llm || {};
     const headers = { 'Content-Type': 'application/json' };
     if (c.apiKey) headers.Authorization = `Bearer ${c.apiKey}`;
-    const r = await realFetch(taggerBase() + '/completions', {
+    const r = await (window.cacheDataFetch || realFetch)(taggerBase() + '/completions', {
       method: 'POST',
       headers,
       body: JSON.stringify({
@@ -423,7 +423,7 @@
         messages: [{ role: 'system', content: sys }, { role: 'user', content: '画面：' + idea }],
         temperature: 0.85, top_p: 0.95, max_tokens: 400, stream: false
       };
-      const r = await realFetch(base + '/chat/completions', {
+      const r = await (window.cacheDataFetch || realFetch)(base + '/chat/completions', {
         method: 'POST',
         headers: Object.assign({ 'Content-Type': 'application/json' }, llm.apiKey ? { Authorization: 'Bearer ' + llm.apiKey } : {}),
         body: JSON.stringify(body)

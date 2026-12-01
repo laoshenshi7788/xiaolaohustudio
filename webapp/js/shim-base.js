@@ -60,6 +60,25 @@
     return json(Object.assign({ ok: false, message: message || '未知错误' }, extra || {}), status);
   }
 
+
+  // ---- 数据缓存：词库/配方等大 JSON 只下一次，之后从 Cache Storage 读 ----
+  var __rawFetch = window.fetch.bind(window);
+  window.cacheDataFetch = function (url, opts) {
+    var u = String(url);
+    if (!/\/data\//.test(u) || (opts && opts.method && opts.method !== 'GET') || typeof caches === 'undefined') {
+      return __rawFetch(url, opts);
+    }
+    return caches.open('xls-data-v1').then(function (cache) {
+      return cache.match(u).then(function (hit) {
+        if (hit) return hit;
+        return __rawFetch(url, opts).then(function (res) {
+          if (res && res.ok) cache.put(u, res.clone()).catch(function () {});
+          return res;
+        });
+      });
+    }).catch(function () { return __rawFetch(url, opts); });
+  };
+
   // ---------- localStorage 封装 ----------
   const PREFIX = 'xls_'; // 小老虎studio web 本地存储前缀
   const store = {

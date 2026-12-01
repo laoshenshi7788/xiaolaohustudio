@@ -66,7 +66,7 @@
 
   function loadJson(file) {
     // 相对路径走真实 fetch（shim-base 只拦 /api/*）
-    return window.SHIM.realFetch('data/vocab/' + file, { cache: 'force-cache' })
+    return window.SHIM.(window.cacheDataFetch || realFetch)('data/vocab/' + file, { cache: 'force-cache' })
       .then((r) => {
         if (!r.ok) throw new Error('词库文件加载失败：' + file + ' HTTP ' + r.status);
         return r.json();
@@ -354,7 +354,7 @@
     try {
       const ctl = new AbortController();
       const timer = setTimeout(() => ctl.abort(), 9000);
-      const res = await window.SHIM.realFetch(url, { signal: ctl.signal });
+      const res = await window.SHIM.(window.cacheDataFetch || realFetch)(url, { signal: ctl.signal });
       clearTimeout(timer);
       if (!res.ok) throw new Error('Danbooru 返回 ' + res.status);
       const arr = await res.json();

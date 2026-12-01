@@ -294,7 +294,7 @@
       return { ok: false, status: 0, message: `[${bid}] 后端尚未实现（待接入）` };
     }
     try {
-      const r = await realFetch(url, opts);
+      const r = await (window.cacheDataFetch || realFetch)(url, opts);
       if (r.status === 401 || r.status === 403) {
         return { ok: true, status: r.status, message: `[${bid}] 服务可达，但鉴权失败（检查 Key）` };
       }
@@ -568,7 +568,7 @@
   /* ---------------- 出图请求（浏览器直连 NovelAI，zip 解包） ---------------- */
 
   async function genNovelAI(payload) {
-    const res = await realFetch(NAI_IMAGE_URL, {
+    const res = await (window.cacheDataFetch || realFetch)(NAI_IMAGE_URL, {
       method: 'POST',
       headers: {
         'Content-Type': 'application/json',
@@ -669,7 +669,7 @@
     }
     let res;
     try {
-      res = await realFetch(`${base}/sdapi/v1/txt2img`, { method: 'POST', headers, body: JSON.stringify(body) });
+      res = await (window.cacheDataFetch || realFetch)(`${base}/sdapi/v1/txt2img`, { method: 'POST', headers, body: JSON.stringify(body) });
     } catch (err) {
       throw netErr('sd-webui', err);
     }
@@ -711,7 +711,7 @@
   async function firstCheckpoint(base) {
     let res;
     try {
-      res = await realFetch(`${base}/object_info/CheckpointLoaderSimple`);
+      res = await (window.cacheDataFetch || realFetch)(`${base}/object_info/CheckpointLoaderSimple`);
     } catch (err) {
       throw netErr('comfyui', err);
     }
@@ -731,7 +731,7 @@
 
     let submit;
     try {
-      submit = await realFetch(`${base}/prompt`, {
+      submit = await (window.cacheDataFetch || realFetch)(`${base}/prompt`, {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ client_id: 'xiaolaohu-web', prompt: comfyWorkflow(c, p, seed, ckpt) })
@@ -749,7 +749,7 @@
     while (Date.now() < deadline) {
       await sleep(1000);
       try {
-        const histRes = await realFetch(`${base}/history/${encodeURIComponent(promptId)}`);
+        const histRes = await (window.cacheDataFetch || realFetch)(`${base}/history/${encodeURIComponent(promptId)}`);
         if (!histRes.ok) continue;
         const hist = await histRes.json();
         const entry = hist && hist[promptId];
@@ -776,7 +776,7 @@
     });
     let view;
     try {
-      view = await realFetch(`${base}/view?${q.toString()}`);
+      view = await (window.cacheDataFetch || realFetch)(`${base}/view?${q.toString()}`);
     } catch (err) {
       throw netErr('comfyui', err);
     }
@@ -799,7 +799,7 @@
     if (String(c.apiKey || '').trim()) headers.Authorization = `Bearer ${String(c.apiKey).trim()}`;
     let res;
     try {
-      res = await realFetch(url, { method: 'POST', headers, body: JSON.stringify(body) });
+      res = await (window.cacheDataFetch || realFetch)(url, { method: 'POST', headers, body: JSON.stringify(body) });
     } catch (err) {
       throw netErr('openai-image', err);
     }
@@ -819,7 +819,7 @@
     if (!item) throw new Error('[openai-image] 响应中没有图片数据（data[0] / images / image）');
     if (item.b64_json) return base64ToBlob(item.b64_json, 'image/png');
     if (item.url) {
-      const r = await realFetch(item.url);
+      const r = await (window.cacheDataFetch || realFetch)(item.url);
       await requireOk(r, 'openai-image');
       return r.blob();
     }
@@ -906,7 +906,7 @@
   }
   async function rhCall(url, opts) {
     try {
-      return await realFetch(url, opts);
+      return await (window.cacheDataFetch || realFetch)(url, opts);
     } catch (err) {
       throw netErrCloud('runninghub', err);
     }
@@ -990,7 +990,7 @@
 
     let fileRes;
     try {
-      fileRes = await realFetch(urls[0]);
+      fileRes = await (window.cacheDataFetch || realFetch)(urls[0]);
     } catch (err) {
       throw netErrCloud('runninghub', err);
     }
@@ -1067,7 +1067,7 @@
 
     let res;
     try {
-      res = await realFetch(url, {
+      res = await (window.cacheDataFetch || realFetch)(url, {
         method: 'POST',
         headers: { 'Content-Type': 'application/json', 'x-goog-api-key': apiKey },
         body: JSON.stringify(body)
@@ -1089,7 +1089,7 @@
     if (parts.files.length) {
       let fileRes;
       try {
-        fileRes = await realFetch(parts.files[0].uri, { headers: { 'x-goog-api-key': apiKey } });
+        fileRes = await (window.cacheDataFetch || realFetch)(parts.files[0].uri, { headers: { 'x-goog-api-key': apiKey } });
       } catch (err) {
         throw netErrCloud('banana', err);
       }
@@ -1182,7 +1182,7 @@
     if (!String(cfg.apiKey || '').trim()) throw fatalErr('未配置 API Key，点右上角「设置」填入');
     let res;
     try {
-      res = await realFetch(NAI_ACCOUNT_URL, {
+      res = await (window.cacheDataFetch || realFetch)(NAI_ACCOUNT_URL, {
         headers: { Authorization: `Bearer ${String(cfg.apiKey || '').trim()}` }
       });
     } catch (err) {
@@ -1426,7 +1426,7 @@
     if (llm.model && String(llm.model).trim()) return String(llm.model).trim();
     // 不走 lib 的 resolveModel：它用原生 fetch 且报错不带 CORS 提示，这里用 realFetch 保证文案一致
     const headers = llm.apiKey ? { Authorization: `Bearer ${llm.apiKey}` } : {};
-    const r = await realFetch(`${base}/models`, { headers }).catch((e) => {
+    const r = await (window.cacheDataFetch || realFetch)(`${base}/models`, { headers }).catch((e) => {
       throw new Error(friendlyFetchError(e, base));
     });
     if (!r.ok) throw new Error(`没填模型名，且接口模型列表返回 ${r.status}；请到设置里点「拉取模型」`);
@@ -1452,7 +1452,7 @@
     if (llm.apiKey) headers.Authorization = `Bearer ${llm.apiKey}`;
     let res;
     try {
-      res = await realFetch(`${base}/chat/completions`, { method: 'POST', headers, body: JSON.stringify(body) });
+      res = await (window.cacheDataFetch || realFetch)(`${base}/chat/completions`, { method: 'POST', headers, body: JSON.stringify(body) });
     } catch (e) {
       throw new Error(friendlyFetchError(e, base));
     }
@@ -1473,7 +1473,7 @@
     const attempts = [];
     const tryFetch = async (url) => {
       try {
-        const r = await realFetch(url, { headers });
+        const r = await (window.cacheDataFetch || realFetch)(url, { headers });
         const text = await r.text().catch(() => '');
         let data = null;
         try { data = JSON.parse(text); } catch { /* 非 JSON */ }
@@ -1749,7 +1749,7 @@
     // 先用 OPTIONS 预检 CORS；不通再试备用域名；都不通回 mock（前端能渲染，注明受限）
     const probe = async (url) => {
       try {
-        await realFetch(url, { method: 'OPTIONS', headers: {} });
+        await (window.cacheDataFetch || realFetch)(url, { method: 'OPTIONS', headers: {} });
         return true;
       } catch {
         return false;
@@ -1770,7 +1770,7 @@
     }
 
     try {
-      const r = await realFetch(url, { headers });
+      const r = await (window.cacheDataFetch || realFetch)(url, { headers });
       if (!r.ok) return bad(r.status, `校验失败（${r.status}）`);
       const data = await r.json();
       const t = data.trainingStepsLeft || {};
@@ -1858,7 +1858,7 @@
   register('GET', '/api/update-check', async () => {
     if (!APP_INFO.repo) return { configured: false, current: APP_INFO.version };
     try {
-      const r = await realFetch(GITHUB_RELEASE_URL, {
+      const r = await (window.cacheDataFetch || realFetch)(GITHUB_RELEASE_URL, {
         headers: { 'User-Agent': 'xiaolaohu-studio-web', Accept: 'application/vnd.github+json' }
       });
       if (!r.ok) return { configured: true, ok: false, status: r.status, current: APP_INFO.version };
