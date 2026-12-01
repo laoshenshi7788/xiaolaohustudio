@@ -680,6 +680,8 @@ async function stepExtractSubjectRaw(idea, mode = 'strict', adult = false) {
     }
     const out = assemble({
       tags: b.tags,
+      noFill: !!b.noFill,
+      tier: b.tier,
       recipe,
       model: mdl,
       tokenMin: b.tokenMin,

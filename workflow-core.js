@@ -796,6 +796,11 @@ function sanitizePrompt(prompt, opts) {
     return out;
   }
 
+function blocksOnly(text) {
+  var blocks = String(text || '').match(/-?\d+(?:\.\d+)?::[^:]*::/g) || [];
+  return blocks.join(', ');
+}
+
 function assemble(o) {
     const opt = o || {};
     const mdl = String(opt.model || 'nai-diffusion-4-5-full');
@@ -825,7 +830,7 @@ function assemble(o) {
     // 学到的顺序：质量/风格/画师权重块 → 细节权重块 → 反风格块 → 普通 tag。
     // V5 取 promptV5（单冒号权重），V4.5 取 prompt（双冒号权重）。
     const recipePrompt = stripNoiseFromScaffold(recipePromptFor(recipe, v5));
-    const basePrompt = recipePrompt || fmtBlock(
+    const basePrompt = (opt.noFill ? blocksOnly(recipePrompt) : recipePrompt) || fmtBlock(
       5,
       v5
         ? ['best quality', 'amazing quality', 'very aesthetic', 'absurdres', 'highres']
