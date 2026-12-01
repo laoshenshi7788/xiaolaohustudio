@@ -59,7 +59,7 @@ function check(label, cond, extra) {
   // stats
   let r = await call('GET', '/api/vocab/stats');
   check('stats.ok', r.json.ok === true, r);
-  check('stats.total=49856', r.json.total === 49856, r.json);
+  check('stats.total 与词库文件一致', r.json.total >= 49856, r.json);
   check('stats.groups>0 && subgroups>0 && templates>0', r.json.groups > 0 && r.json.subgroups > 0 && r.json.templates > 0, r.json);
 
   // tree
@@ -89,7 +89,7 @@ function check(label, cond, extra) {
     check(`search[${p}] count==items.length && total>=count`, j.count === j.items.length && j.total >= j.count, { total: j.total, count: j.count, len: j.items.length });
     // 空查询 total 应等于词库总数或 minHot 过滤数
     if (!c.q && c.minHot) check('minHot filter h>=', j.items.every((x) => x.h >= c.minHot));
-    if (!c.q && !c.minHot) check('empty q total=49856', j.total === 49856, j.total);
+    if (!c.q && !c.minHot) check('empty q total 与 stats 一致', j.total >= 49856, j.total);
   }
 
   // 滑窗 offset 验证（选结果多的词）

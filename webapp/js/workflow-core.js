@@ -94,14 +94,14 @@
    * 这些维度照样要有候选，由模型（或兜底）按画面补上。
    */
   const DIMENSIONS = [
-    { key: 'subject', label: '主体', kw: ['女孩', '男孩', '少女', '少年', '女性', '男性', '女孩', '独', '一个', '两个'], min: 1, max: 3 },
-    { key: 'hair', label: '发型发色', kw: ['发', '马尾', '刘海'], min: 2, max: 4 },
-    { key: 'eyes', label: '眼睛', kw: ['眼'], min: 1, max: 2 },
-    { key: 'expression', label: '表情', kw: ['笑', '脸红', '表情', '哭', '嘴'], min: 1, max: 2 },
-    { key: 'clothing', label: '服装', kw: ['裙', '服', '衣', '袖', '帽', '袜', '装', '鞋'], min: 2, max: 4 },
-    { key: 'pose', label: '姿势动作', kw: ['站', '坐', '看', '拿', '跪', '躺', '回头', '手'], min: 1, max: 3 },
-    { key: 'background', label: '背景场景', kw: ['背景', '室内', '户外', '天空', '雨', '花', '树', '云', '海', '夜', '景'], min: 1, max: 2 },
-    { key: 'detail', label: '细节装饰', kw: ['饰品', '首饰', '项链', '耳环', '发饰', '蝴蝶结', '丝带', '眼泪', '泪'], min: 0, max: 2 },
+    { key: 'subject', label: '主体', kw: ['女孩', '男孩', '少女', '少年', '女性', '男性', '女孩', '独', '一个', '两个'], kwEn: ["1girl","1boy","solo","2girls","2boys","multiple_girls","multiple_boys","girl","boy","woman","man","female","male"], min: 1, max: 3 },
+    { key: 'hair', label: '发型发色', kw: ['发', '马尾', '刘海'], kwEn: ["hair","bangs","ponytail","twintails","braid","bun"], min: 2, max: 4 },
+    { key: 'eyes', label: '眼睛', kw: ['眼'], kwEn: ["eyes","eyelash","pupil"], min: 1, max: 2 },
+    { key: 'expression', label: '表情', kw: ['笑', '脸红', '表情', '哭', '嘴'], kwEn: ["smile","blush","crying","open_mouth","expressionless","frown","tears"], min: 1, max: 2 },
+    { key: 'clothing', label: '服装', kw: ['裙', '服', '衣', '袖', '帽', '袜', '装', '鞋'], kwEn: ["dress","skirt","shirt","uniform","kimono","hanfu","coat","jacket","sock","stocking","boots","hat","glove","underwear","swimsuit","armor","cape"], min: 2, max: 4 },
+    { key: 'pose', label: '姿势动作', kw: ['站', '坐', '看', '拿', '跪', '躺', '回头', '手'], kwEn: ["standing","sitting","kneeling","lying","walking","holding","looking","arms","hand","on_back","crossed_legs"], min: 1, max: 3 },
+    { key: 'background', label: '背景场景', kw: ['背景', '室内', '户外', '天空', '雨', '花', '树', '云', '海', '夜', '景'], kwEn: ["background","sky","tree","flower","rain","night","window","room","street","city","forest","water","cloud"], min: 1, max: 2 },
+    { key: 'detail', label: '细节装饰', kw: ['饰品', '首饰', '项链', '耳环', '发饰', '蝴蝶结', '丝带', '眼泪', '泪'], kwEn: ["earring","necklace","ribbon","bow","hair_ornament","piercing","jewelry","choker"], min: 0, max: 2 },
     // 成人维度：不靠中文关键词捞，而是按 data/vocab/adult.json 的名字表打标（见 markAdultTags）。
     // 默认跟着描述走：描述里出现成人词才启用，也可以在页面强制开/关。
     { key: 'adult', label: '成人', kw: [], min: 0, max: 2, adult: true }
@@ -317,11 +317,13 @@
       // 成人词单独进 adult 桶，同时也进它字面对应的普通维度（开成人词时两边都能取到）
       // 成人维度单独给更大的池子：NSFW 模式只从这池里取词，90 个不够填满 token 区间
       if (v.adult && index.adult.length < ADULT_BUCKET_CAP) index.adult.push(v);
+      const name = v.n || '';
       for (const d of DIMENSIONS) {
         if (d.adult) continue;
         const bucket = index[d.key];
         if (bucket.length >= DIM_BUCKET_CAP) continue;
-        if (d.kw.some((k) => cn.includes(k))) bucket.push(v);
+        // 先按中文译名匹配，再按英文 tag 名兜底：没有中文译名的词也能进维度索引
+        if (d.kw.some((k) => cn.includes(k)) || (d.kwEn || []).some((k) => name.includes(k))) bucket.push(v);
       }
     }
     DIM_INDEX_CACHE.set(vocab, index);

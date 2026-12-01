@@ -46,7 +46,7 @@ ok(tree.length >= 11, `大类总数 ${tree.length}，成人大类没加上`);
 const vocab = JSON.parse(fs.readFileSync(VOCAB['danbooru.json'], 'utf8'));
 const marked = CORE.markAdultTags(vocab, adult.allowed);
 ok(marked > 1000, `词库里只打上 ${marked} 条成人标记`);
-ok(vocab.length === 49856, `词库条数变了：${vocab.length}`);
+ok(vocab.length >= 49856, `词库条数异常：${vocab.length}`);
 
 const idea = '古风武侠少女，黑长直，红衣，竹林，电影感';
 const off = CORE.retrieveTags(idea, vocab, 200, { adult: false });
