@@ -2258,4 +2258,5 @@ function modelLabel(id) {
   });
 })();
 
+if (location.search.indexOf('settings=1') >= 0) { setTimeout(function () { var b = document.getElementById('btnSettings'); if (b) b.click(); }, 300); }
 boot();
