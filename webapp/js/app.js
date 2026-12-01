@@ -1653,7 +1653,7 @@ function bindEvents() {
     applyBackendUI($('#backendSelect').value);
   });
   $('#btnBackendTest').addEventListener('click', testBackend);
-  $('#btnBackendsPage').addEventListener('click', () => location.assign('/backends'));
+  $('#btnBackendsPage').addEventListener('click', () => goPage('/backends'));
   $('#llmPreset').addEventListener('change', applyLlmPreset);
   $('#btnCopyToken').addEventListener('click', async () => {
     const t = $('#apiToken').value;
@@ -2166,6 +2166,15 @@ function modelLabel(id) {
     plaza: 'https://xiaolaohustudio.cc.cd'
   };
 
+  // 页面间跳转统一走这里：SPA 路由存在时不刷新文档
+  function goPage(url) {
+    if (window.__spa && typeof window.__spa.navigate === 'function') {
+      window.__spa.navigate(url);
+      return;
+    }
+    location.assign(url);
+  }
+
   function open(name) {
     const url = ROUTES[name];
     if (!url) return;
@@ -2173,7 +2182,7 @@ function modelLabel(id) {
       window.open(url, '_blank', 'noopener');
       return;
     }
-    location.assign(url);
+    goPage(url);
   }
 
   // 悬浮面板 DOM 保留但不再使用；close() 只做无害清理，供旧消息处理器调用
