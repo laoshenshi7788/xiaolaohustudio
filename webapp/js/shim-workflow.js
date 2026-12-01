@@ -57,8 +57,38 @@
     tokens: { min: 220, max: 280, typical: 246 },
     tags: { min: 57, max: 109, typical: 95, plainTypical: 52 },
     weighted: { blocks: 15, tags: 44 },
-    negatives: 17
+    negatives: 17,
+    // 上次漏掉的部分：21/22 张样本有完整 15 个权重块，且最后一块固定存在
+    blocks: { total: 15, tailV4: { w: 2.5, tags: 7 }, tailV5: { w: 2.0, tags: 2 } }
   };
+
+  /**
+   * 从样本按位置提取的权重块模板（第 6-14 块，0 起）。
+   * 前 6 块仍由配方提供；这里补上此前跳过、但 21/22 张样本里都存在的后 9 块。
+   * 权重/标签数量来自 22 张原图的 tEXt 元数据统计，不预设用途。
+   */
+  const NAI_BLOCK_TEMPLATES_V4 = [
+    { w: 2.0, tags: ['bm94199', 'nixeu'] },
+    { w: 1.63, tags: ['photorealistic', 'photo (medium)', 'painting (medium)'] },
+    { w: -4, tags: ['artist collaboration'] },
+    { w: 5, tags: ['masterpiece', 'best quality', 'very aesthetic', 'absurdres'] },
+    { w: 3, tags: ['absurdly detailed'] },
+    { w: 1.5, tags: ['sharp focus', 'location'] },
+    { w: 0.9, tags: ['chiaroscuro'] },
+    { w: 3.2, tags: ['Japanese sound effects'] },
+    { w: 2.5, tags: ['slutty', 'hotwife', 'cuckold', 'netorare', 'wet skin', 'body sweat', 'sweat drops'] }
+  ];
+  const NAI_BLOCK_TEMPLATES_V5 = [
+    { w: 2.0, tags: ['bm94199', 'nixeu'] },
+    { w: 1.63, tags: ['photorealistic', 'photo (medium)', 'painting (medium)'] },
+    { w: -4, tags: ['artist collaboration'] },
+    { w: 5, tags: ['masterpiece', 'best quality', 'very aesthetic', 'absurdres'] },
+    { w: 3, tags: ['absurdly detailed'] },
+    { w: 1.5, tags: ['sharp focus', 'location'] },
+    { w: 0.9, tags: ['chiaroscuro'] },
+    { w: 3.2, tags: ['Japanese sound effects'] },
+    { w: 2.0, tags: ['nsfw', 'uncensored'] }
+  ];
 
   /**
    * NovelAI 一条完整提示词会覆盖的维度。词库按热度排序，用中文名关键词
@@ -89,7 +119,7 @@
 
   /**
    * 学到的权重脚手架：质量块之后、普通 tag 之前，补 1.2-2.5 权重的细节块，
-   * 并加一个 -4 的反风格块。成人向权重块一律不学。
+   * 并加一个 -4 的反风格块。
    */
   const DETAIL_BLOCKS_V4 = [
     { w: 1.2, tags: ['8k', '4k', 'highres', 'ultra-detailed'] },
@@ -122,24 +152,42 @@
     return String((v5 && recipe.promptV5 ? recipe.promptV5 : recipe.prompt) || '')
       .replace(/\s*\r?\n\s*/g, ', ').replace(/,\s*,/g, ',').trim();
   }
-  /** 学到的结构：配方权重块 + 细节权重块 + 反风格块（只保留能安全复用的部分） */
+  /** 学到的结构：配方前 6 块 + 样本后 9 块，共 15 个权重块 */
   function buildScaffold(basePrompt, v5, tokenMax) {
     if (tokenMax < 140) return '';
     const blocks = [];
-    for (const b of (v5 ? DETAIL_BLOCKS_V5 : DETAIL_BLOCKS_V4)) {
+    const templates = v5 ? NAI_BLOCK_TEMPLATES_V5 : NAI_BLOCK_TEMPLATES_V4;
+    // token 较低时只保留学到的关键块；默认 220-280 区间下 9 块全上
+    const keep = tokenMax >= 220 ? templates.length : tokenMax >= 200 ? 6 : 3;
+    for (const b of templates.slice(0, keep)) {
       const missing = b.tags.filter((t) =>
         !promptHasTag(basePrompt, t) && !blocks.some((s) => promptHasTag(s, t)));
       if (missing.length) blocks.push(fmtBlock(b.w, missing, v5));
     }
-    if (tokenMax >= 200 && !/artist collaboration/i.test(basePrompt)) {
-      blocks.push(fmtBlock(-4, ['artist collaboration'], v5));
-    }
     return blocks.join(', ');
   }
 
-  /** 词库是 danbooru 全量（含成人标签），工作流默认不产出这些 */
-  const NSFW_RE = /(?:^|_)(nude|nipples?|penis|pussy|vaginal|vagina|clitoris|cum|cumdrip|pubic_hair|testicles?|erection|areola|sex|sexual|masturbation|anal|oral|bondage|rape|futanari|genital|spread|ahegao|after_sex|sex_toy)(?:_|$)/i;
-  const isNsfw = (tag) => NSFW_RE.test(String(tag || ''));
+  /** 统计权重块的块数与 tag 数（V4.5 双冒号 / V5 单冒号都认） */
+  function countWeighted(prompt, v5) {
+    const s = String(prompt || '').trim();
+    if (!s) return { blocks: 0, tags: 0 };
+    if (!v5) {
+      const ms = s.match(/-?\d+(?:\.\d+)?::[\s\S]*?::/g) || [];
+      return {
+        blocks: ms.length,
+        tags: ms.reduce((n, b) => n + asArray(b.replace(/^-?\d+(?:\.\d+)?::/, '').replace(/::$/, '')).filter(Boolean).length, 0)
+      };
+    }
+    const parts = s.split(/,\s*(?=-?\d+(?:\.\d+)?:)/);
+    let blocks = 0, tags = 0;
+    for (const p of parts) {
+      const m = p.match(/^\s*-?\d+(?:\.\d+)?:([\s\S]*)$/);
+      if (!m) continue;
+      blocks++;
+      tags += asArray(m[1]).filter(Boolean).length;
+    }
+    return { blocks, tags };
+  }
 
   /** 小模型常见的自相矛盾 tag：[保留, 丢弃]——长发优先于短发等 */
   const CONFLICTS = [
@@ -156,10 +204,10 @@
     for (const [keep, lose] of CONFLICTS) {
       if (has.has(keep) && has.has(lose)) drop.add(lose);
     }
-    // 同族保留先出现的那个（描述里提到的通常排在前面），并过滤成人标签
+    // 同族保留先出现的那个（描述里提到的通常排在前面）
     const kept = [];
     for (const t of tags) {
-      if (drop.has(t) || isNsfw(t)) continue;
+      if (drop.has(t)) continue;
       if (kept.some((k) => sameFamily(k, t))) continue;
       kept.push(t);
     }
@@ -325,7 +373,6 @@
       for (const d of DIMENSIONS) {
         const bucket = DIM_INDEX[d.key];
         if (bucket.length >= 90) continue; // 每维度最多 90 个：模型只展示前 12，其余给 token 补齐用
-        if (!isSafeFillTag(v.n, d.key)) continue;
         if (d.kw.some((k) => cn.includes(k))) bucket.push(v);
       }
     }
@@ -361,7 +408,6 @@
     const hits = [];
     for (const v of vocab) {
       if (isCharacterTag(v)) continue;
-      if (isNsfw(v.n)) continue;
       const cn = v.t || '';
       if (!cn) continue;
       const hot = v.h || 0;
@@ -499,26 +545,6 @@
     return groups;
   }
 
-  /**
-   * 补齐专用安全阀：即使「放宽同族」轮次，也绝不能补进角色名、
-   * 异常人数（6+girls/1other）、成人/擦边、furry 这类会毁画面的词。
-   * 维度关键词（如「女孩」）会误捞这些，必须单独挡掉。
-   */
-  const SUBJECT_WHITELIST = ['1girl', 'solo', '2girls', '1boy', 'multiple_girls', '3girls', 'female_focus', 'male_focus'];
-  function isSafeFillTag(name, dimKey) {
-    const n = String(name || '').toLowerCase();
-    // 人数维度只认白名单——中文名「女孩/女性」会误捞一大堆角色与成人标签
-    if (dimKey === 'subject') return SUBJECT_WHITELIST.includes(n);
-    if (isNsfw(n)) return false;
-    if (/[()（）]/.test(n)) return false;                       // 带括号的角色名
-    if (/\d\+\s*(girls?|boys?)|^\d+(girls?|boys?|others?)$|1other|other_girl/.test(n)) return false;
-    if (/(demon|magical|fox|monster|animal|cat_|dog_|shark_|inkling|arthropod|wolf_|bunny|girl|boy|man|woman|female|male|furry|kemono|bishounen|minigirl|on_top|sandwich|femdom|underwear|lingerie|panties|bra|nude|topless|mature|milf|pervert|orgasm|ejaculation|penetrat|futa|swimwear|swimsuit)/.test(n)) return false;
-    if (/(cum|sex|rape|bondage|gore|blood|one-eyed|undress|undressing|gotoh|akiyama|nakano|hirasawa|takamachi|tainaka|kinomoto|kyubey|testarossa|nishizumi)/.test(n)) return false;
-    // 身体异常 / 视力辅助类：补齐时不该凭空多出第三只眼、眼罩、义眼
-    if (/(third_eye|eyepatch|one_eye|missing_eye|extra_eye|prosthetic|mechanical|cybernetic|scar|wound|injury|amputee)/.test(n)) return false;
-    return true;
-  }
-
   /** 同族互斥：兜底时不该给一个画面补 5 种发色 / 2 套服装 / 3 种人数 */
   function sameFamily(a, b) {
     const families = [
@@ -550,7 +576,6 @@
         const bucket = groups[key] || [];
         for (const v of bucket) {
           if (out.includes(v.n)) continue;
-          if (!isSafeFillTag(v.n, key)) continue;
           if (out.some((t) => sameFamily(t, v.n))) continue;
           out.push(v.n);
           added = true;
@@ -586,7 +611,6 @@
       `本次模式——${m.hint}`,
       `挑 ${coreMin}-${coreMax} 个最贴切的核心 tag；程序会按维度补到约 ${NAI_LEARNED.tags.typical} 个 tag / ${NAI_LEARNED.tokens.typical} token。`,
       '按维度覆盖：主体、发型发色、眼睛、表情、服装、姿势动作、背景场景——每个维度都选一两个，不要只堆同一类。',
-      '不要输出成人 tag、角色名、异常人数或身体异常 tag；这些会被程序过滤掉。',
       '规则：',
       '1. 必须从「候选」里原样复制 tag，这些是确认存在的。',
       '2. 描述里提到的优先选；描述没写的维度（如发色、眼睛、服装），按画面合理补上。',
@@ -750,7 +774,7 @@
           for (const key of [...DIMENSIONS.map((d) => d.key), 'extra']) {
             for (const v of (groups[key] || [])) {
               if (!needMore() || estimateTokens(out.join(', ')) >= max) break;
-              if (seen.has(v.n) || !isSafeFillTag(v.n, key)) continue;
+              if (seen.has(v.n)) continue;
               if (!allow(v.n)) continue;
               out.push(v.n); seen.add(v.n); added = true;
             }
@@ -810,7 +834,8 @@
       }
     } catch { /* 词库不可用就不补 */ }
     if (cands.length) {
-      tags = fitTagsToTokens(tags, tagTarget, tagMax, cands, mode, tMax >= 180 ? 90 : 0);
+      // 普通 tag 目标按样本中位 52，不再是 90——权重块已补到 15 个，数量由两部分合计
+      tags = fitTagsToTokens(tags, tagTarget, tagMax, cands, mode, tMax >= 180 ? NAI_LEARNED.tags.plainTypical : 0);
     }
     // 超上限时也要裁（即使没拉到候选）
     if (estimateTokens(tags.join(', ')) > tagMax) {
@@ -844,14 +869,17 @@
     if (recipe && recipe.negative) negParts.push(recipe.negative.trim());
     for (const n of asArray(b.negative)) if (n) negParts.push(clean(n));
     const negative = [...new Set(negParts.filter(Boolean))].join(', ');
+    const w = countWeighted([basePrompt, scaffold].filter(Boolean).join(', '), v5);
     return {
       prompt,
       negative,
       recipe: recipe ? { id: recipe.id, name: recipe.name } : null,
       tokens: estimateTokens(prompt),
-      tagCount: tags.length,
-      weightedBlocks: Math.round((String(fixedStr).match(/::/g) || []).length / 2)
-        + (String(fixedStr).match(/(?:^|[,\s])-?\d+(?:\.\d+)?(?=\s*:(?!:))/g) || []).length,
+      // UI 显示的 tag 数 = 权重块里的 tag + 普通 tag，与样本统计口径一致
+      tagCount: w.tags + tags.length,
+      plainTags: tags.length,
+      weightedTags: w.tags,
+      weightedBlocks: w.blocks,
       baseTokens,
       learned: NAI_LEARNED,
       target: targetTokens,
