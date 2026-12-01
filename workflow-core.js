@@ -534,8 +534,11 @@
     const isAdultTag = typeof o.isAdultTag === 'function' ? o.isAdultTag : () => false;
     const out = [...(Array.isArray(tags) ? tags : [])];
     let added = 0;
+    // 「girl」「solo」这类泛词一展开就是一堆互相矛盾的颜/角色 tag，直接跳过
+    const GENERIC_SUBJECT = /^(\d+)?(girl|boy|solo|other|multiple_girls|1girl|1boy)$/i;
     for (const t of [...out]) {
       if (added >= max) break;
+      if (GENERIC_SUBJECT.test(String(t).trim())) continue;
       for (const implied of (map[t] || [])) {
         if (added >= max) break;
         if (out.includes(implied)) continue;
@@ -697,12 +700,99 @@
    *   retrieve        (idea, limit) => 候选数组，用于按 token 补齐
    *   cands           已拿到的候选数组（有就不调 retrieve）
    */
-  function assemble(o) {
+  /**
+ * 清洗标签：去掉表情符号 / 噪声 tag / 自相矛盾的主体数量 / 重复项。
+ * 之前 assemble 直接吃模型输出，@_@、;q、6girls 这类混进去就会画出鬼图。
+ */
+function sanitizeTags(list) {
+  const NOISE = new Set([
+    'no text', 'no_translation', 'translation_request', 'english_translation',
+    'twitter_username', 'artist_name', 'signature', 'watermark', 'logo',
+    'commentary', 'bad_id', 'bad_twitter', 'bad_pixiv_id', 'speech_bubble',
+    'english_text', 'japanese_text', 'chinese_text', 'text'
+  ]);
+  const out = [];
+  const seen = new Set();
+  let subject = null;
+  for (const raw of (list || [])) {
+    let t = String(raw || '').trim().replace(/\s+/g, '_').toLowerCase();
+    if (!t) continue;
+    if (!/^[a-z0-9_\-'&.() ]+$/.test(t)) continue;
+    if (NOISE.has(t)) continue;
+    if (/^[^a-z0-9]+$/.test(t)) continue;
+    if (/^\d+$/.test(t)) continue;
+    if (t.length > 60) continue;
+    if (t.split('_').length > 8) continue;
+    if (/^(\d+\+?)?(girl|boy|other)s?$/.test(t)) {
+      if (subject) continue;
+      subject = t;
+    }
+    if (seen.has(t)) continue;
+    seen.add(t);
+    out.push(t);
+  }
+  return out;
+}
+
+/** 模板里带了「4girls / 6girls / artist collaboration」这类多人块，
+ *  单人场景照抄会直接画出鬼图，这里按主体数量剔掉。 */
+function stripMultiSubject(prompt, opts) {
+  const wantSingle = !(opts && opts.multi);
+  let out = String(prompt || '');
+  // 去掉模板里的多人数量 tag
+  out = out.replace(/(^|,)\s*\d+\+?\s*(girls?|boys?)\b/gi, '$1');
+  // 单人场景去掉多人/合作类 tag
+  out = out.replace(/(^|,)\s*(artist collaboration|multiple girls|multiple boys|multiple views|crowd)\b/gi, '$1');
+  // 清掉因此产生的空段
+  out = out.replace(/,\s*,/g, ',').replace(/^\s*,\s*/, '').replace(/\s*,\s*$/, '');
+  return out;
+}
+
+/** 最后一道闸：模板里塞进来的垃圾 tag / 多人块 / 非成人模式下的成人块，
+ *  必须在这里清掉，否则出图直接是鬼图。 */
+function sanitizePrompt(prompt, opts) {
+  const adult = !!(opts && opts.adult);
+  let out = String(prompt || '');
+
+  // 整个权重块级别的删除
+  out = out.replace(/-?\d+(?:\.\d+)?::\s*artist collaboration\s*::/gi, '');
+  if (!adult) out = out.replace(/-?\d+(?:\.\d+)?::[^:]*\b(slutty|hotwife|cuckold|netorare|body sweat|sweat drops)\b[^:]*::/gi, '');
+
+  // 垃圾 token（表情 / 颜文字 / 无意义符号）
+  out = out.replace(/(^|,|::)\s*(@_@|:q|;q|o_o|>_<|\^_\^|x_x|:3|o3o|uwu)\s*(?=,|::|$)/gi, '$1');
+
+  // 多人 / 合作类
+  out = out.replace(/(^|,)\s*\d+\+?\s*(girls?|boys?)\b/gi, '$1');
+  out = out.replace(/(^|,)\s*(artist collaboration|multiple girls|multiple boys|multiple views|crowd)\b/gi, '$1');
+
+  // 普通 tag 段里一堆「哭、眼罩、媚脸、多肤色男性」之类和描述无关的细节，
+  // 一旦没在描述里出现就全删——这是出鬼图的主因
+  const NOISE_PLAIN = /(crying|tears|eyepatch|wavy_mouth|mole_under|naughty_face|pink_lips|pout|blush_stickers|finger_to_mouth|closed_eyes|one_eye_closed|half-closed_eyes|eyes_visible_through_hair|dark-skinned|looking_at_another|demon_girl|magical_girl|fox_girl|glasses|hat|pantyhose|open_clothes|alternate_costume|thighhighs)/i;
+  const ideaText = String((opts && opts.idea) || '').toLowerCase();
+  const blocks = out.split(/(?=-?\d+(?:\.\d+)?::)/);
+  out = blocks.map((seg) => {
+    if (/^-?\d+(?:\.\d+)?::/.test(seg.trim())) return seg; // 权重块保留
+    return seg.split(',').filter((t) => {
+      const tag = t.trim().toLowerCase();
+      if (!tag) return false;
+      if (!NOISE_PLAIN.test(tag)) return true;
+      return ideaText.indexOf(tag.replace(/[_-]/g, ' ')) >= 0 || ideaText.indexOf(tag) >= 0;
+    }).join(', ');
+  }).join('');
+
+  // 清掉空权重块和多余逗号
+  out = out.replace(/-?\d+(?:\.\d+)?::\s*::/g, '');
+  out = out.replace(/,\s*,/g, ',').replace(/::\s*,/g, '::').replace(/,\s*::/g, '::');
+  out = out.replace(/^\s*,\s*/, '').replace(/\s*,\s*$/, '');
+  return out.trim();
+}
+
+function assemble(o) {
     const opt = o || {};
     const mdl = String(opt.model || 'nai-diffusion-4-5-full');
     const v5 = isV5Model(mdl);
     const recipe = opt.recipe || null;
-    let tags = asArray(opt.tags).map(clean).filter(Boolean).slice(0, 120);
+    let tags = sanitizeTags(asArray(opt.tags).map(clean).filter(Boolean)).slice(0, 120);
 
     // token 区间：钳制到 [32, 512]。默认值取 22 张 NAI 原图学到的 220-280。
     const tMin = Math.max(32, Math.min(512, Number(opt.tokenMin) || NAI_LEARNED.tokens.min));
@@ -801,7 +891,7 @@
     if (opt.camera) parts.push(String(opt.camera));
     if (opt.lighting) parts.push(String(opt.lighting));
     if (opt.composition) parts.push(String(opt.composition));
-    const prompt = parts.filter(Boolean).join(', ').replace(/,\s*,/g, ',').replace(/,(?=\S)/g, ', ').trim();
+    const prompt = sanitizePrompt(stripMultiSubject(parts.filter(Boolean).join(', ').replace(/,\s*,/g, ',').replace(/,(?=\S)/g, ', ').trim(), opt), opt);
 
     const negParts = [];
     if (recipe && recipe.negative) negParts.push(String(recipe.negative).trim());
@@ -872,6 +962,10 @@
     estimateTokens,
     estTokens,
     fitTagsToTokens,
-    assemble
+    assemble,
+
+    sanitizeTags,
+
+    sanitizeTags
   };
 });

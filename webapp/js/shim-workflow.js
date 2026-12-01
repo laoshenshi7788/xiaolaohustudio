@@ -508,10 +508,18 @@
 
   /* ---------------- 步骤 3：镜头 / 光线 / 构图 ---------------- */
 
-  async function stepFillDetails(tags, idea, mode = 'strict') {
+  /** 多张图时把三件套在池子里错开，避免每张都是同一个镜头 */
+  function rotatePool(pool, value, variant) {
+    const i = pool.indexOf(value);
+    if (i < 0) return value;
+    return pool[(i + (Math.max(0, Number(variant) || 0) % pool.length)) % pool.length];
+  }
+
+  async function stepFillDetails(tags, idea, mode = 'strict', variant = 0) {
     if (fastDetails()) {
       const seed = [...String(idea || '')].reduce((n, ch) => (n * 31 + ch.charCodeAt(0)) % 100000, 7);
-      const pick = (pool, off) => pool[(seed + off) % pool.length];
+      const off = Math.max(0, Number(variant) || 0) * 3;
+      const pick = (pool, o) => pool[(seed + o + off) % pool.length];
       return {
         data: {
           camera: pick(CAMERA, 0),
@@ -539,9 +547,9 @@
       };
       return {
         data: {
-          camera: pick(j.camera, CAMERA, 'upper body'),
-          lighting: pick(j.lighting, LIGHTING, 'soft lighting'),
-          composition: pick(j.composition, COMPOSITION, 'portrait')
+          camera: rotatePool(CAMERA, pick(j.camera, CAMERA, 'upper body'), variant),
+          lighting: rotatePool(LIGHTING, pick(j.lighting, LIGHTING, 'soft lighting'), variant),
+          composition: rotatePool(COMPOSITION, pick(j.composition, COMPOSITION, 'portrait'), variant)
         },
         via: 'model'
       };

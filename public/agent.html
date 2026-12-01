@@ -382,6 +382,76 @@
   }
   bindAutoGen();
 
+  // ---- 出图提交（顶层，按钮和自动模式共用） ----
+  var VARIANT_POOLS = {
+    camera: ['close-up', 'upper body', 'cowboy shot', 'full body', 'from above', 'from below', 'from side', 'dutch angle'],
+    lighting: ['soft lighting', 'cinematic lighting', 'rim light', 'backlighting', 'golden hour', 'moody lighting', 'studio lighting', 'dramatic shadows'],
+    pose: ['standing', 'sitting', 'walking', 'leaning forward', 'back to viewer', 'profile', 'looking back']
+  };
+  function hashOf(t) {
+    var h = 0;
+    for (var i = 0; i < t.length; i++) h = ((h << 5) - h + t.charCodeAt(i)) | 0;
+    return String(h);
+  }
+  /** 记录最近提交过的提示词：既方便排查，也能挡住重复提交 */
+  function rememberSubmitted(promptText) {
+    try {
+      var list = JSON.parse(localStorage.getItem('xls_agent_submitted') || '[]');
+      list.push({ prompt: promptText, at: Date.now() });
+      localStorage.setItem('xls_agent_submitted', JSON.stringify(list.slice(-50)));
+    } catch (e) {}
+  }
+
+  function submitJobGlobal(promptText, negText, count, btn) {
+    rememberSubmitted(promptText);
+    var body = {
+      prompt: promptText, negative: negText, model: 'nai-diffusion-4-5-full',
+      size: '832x1216', count: count || 1, steps: 28, guidance: 5.5,
+      sampler: 'k_euler', noiseSchedule: 'karras', ucPreset: 1, qualityToggle: true, seed: -1
+    };
+    if (btn) { btn.disabled = true; btn.textContent = '提交中…'; }
+    return fetch('/api/jobs', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) })
+      .then(function (r) {
+        return r.json().catch(function () { return {}; }).then(function (d) {
+          if (!r.ok || d.ok === false) throw new Error(d.message || ('HTTP ' + r.status));
+          if (btn) btn.textContent = '已提交 ' + body.count + ' 张';
+          return d;
+        });
+      })
+      .catch(function (e) {
+        if (btn) { btn.disabled = false; btn.textContent = '直接出图'; }
+        throw e;
+      });
+  }
+  /** 第 n 个变体：换镜头、换光、加一个姿势词，保证提示词真的不一样 */
+  function varyPrompt(base, n) {
+    var out = base;
+    var cam = VARIANT_POOLS.camera.find(function (c) { return base.indexOf(c) >= 0; }) || '';
+    var lt = VARIANT_POOLS.lighting.find(function (l) { return base.indexOf(l) >= 0; }) || '';
+    var nextCam = VARIANT_POOLS.camera[(VARIANT_POOLS.camera.indexOf(cam) + n) % VARIANT_POOLS.camera.length];
+    var nextLt = VARIANT_POOLS.lighting[(VARIANT_POOLS.lighting.indexOf(lt) + n) % VARIANT_POOLS.lighting.length];
+    if (cam) out = out.split(cam).join(nextCam);
+    if (lt) out = out.split(lt).join(nextLt);
+    out = out + ', ' + VARIANT_POOLS.pose[n % VARIANT_POOLS.pose.length];
+    return out;
+  }
+  function submitVariantsGlobal(promptText, negText, n, btn) {
+    var seen = {};
+    var chain = Promise.resolve();
+    for (var i = 0; i < n; i++) {
+      (function (idx) {
+        chain = chain.then(function () {
+          var p = idx === 0 ? promptText : varyPrompt(promptText, idx);
+          var h = hashOf(p);
+          if (seen[h]) { p = varyPrompt(promptText, idx + 3); h = hashOf(p); }
+          seen[h] = 1;
+          return submitJobGlobal(p, negText, 1, null);
+        });
+      })(i);
+    }
+    return chain.then(function () { if (btn) btn.textContent = '已提交 ' + n + ' 条不同提示词'; });
+  }
+
   // 单步请求失败自动重试：3 次、退避 1.5s/3s、总时限 120s，超过就直接报错
   var STEP_RETRY = { tries: 3, delay: 1500, deadline: 120000 };
   async function callStep(payload, label) {
@@ -435,6 +505,49 @@
     list.appendChild(w);
     scroll();
 
+    // 多张 = 多条不同提示词：依次替换镜头/光线/构图，并做去重
+    var submittedHashes = {};
+    function hashOf(t) {
+      var h = 0;
+      for (var i = 0; i < t.length; i++) { h = ((h << 5) - h + t.charCodeAt(i)) | 0; }
+      return String(h);
+    }
+    var VARIANT_POOLS = {
+      camera: ['close-up', 'upper body', 'cowboy shot', 'full body', 'from above', 'from below', 'from side', 'dutch angle'],
+      lighting: ['soft lighting', 'cinematic lighting', 'rim light', 'backlighting', 'golden hour', 'moody lighting', 'studio lighting', 'dramatic shadows'],
+      composition: ['portrait', 'centered', 'rule of thirds', 'symmetrical', 'depth of field', 'wide shot']
+    };
+    function nextFrom(pool, value) {
+      var i = pool.indexOf(value);
+      return pool[(i < 0 ? 0 : i + 1 + Math.floor(Math.random() * 2)) % pool.length];
+    }
+    function varyPrompt(base, n) {
+      var cam = '', light = '';
+      var out = base;
+      VARIANT_POOLS.camera.some(function (c) { if (base.indexOf(c) >= 0) { cam = c; return true; } return false; });
+      VARIANT_POOLS.lighting.some(function (l) { if (base.indexOf(l) >= 0) { light = l; return true; } return false; });
+      var newCam = nextFrom(VARIANT_POOLS.camera, cam);
+      var newLight = nextFrom(VARIANT_POOLS.lighting, light);
+      if (cam) out = out.split(cam).join(newCam);
+      else out = newCam + ', ' + out;
+      if (light) out = out.split(light).join(newLight);
+      var VAR_POSES = ['standing', 'sitting', 'walking', 'leaning forward', 'back to viewer', 'profile', 'looking back'];
+      out = out + ', ' + VAR_POSES[n % VAR_POSES.length];
+      return out;
+    }
+    async function submitVariants(promptText, negText, n, btn) {
+      var made = 0;
+      for (var i = 0; i < n; i++) {
+        var p = i === 0 ? promptText : varyPrompt(promptText, i + 1);
+        var h = hashOf(p);
+        if (submittedHashes[h]) { p = varyPrompt(p, i + 7); h = hashOf(p); }
+        submittedHashes[h] = 1;
+        await submitJob(p, negText, 1, i === 0 ? btn : null);
+        made++;
+      }
+      if (btn) btn.textContent = '已提交 ' + made + ' 条不同提示词';
+    }
+
     var submitJob = function (promptText, negText, count, btn) {
       var body = {
         prompt: promptText,
@@ -470,15 +583,19 @@
 
     w.querySelector('#btnGen').onclick = function () {
       var btn = this;
-      submitJob(prompt, negative, autoCount(), btn).catch(function () {});
+      var n = autoCount();
+      if (n <= 1) { submitJob(prompt, negative, 1, btn).catch(function () {}); return; }
+      submitVariants(prompt, negative, n, btn).catch(function () {});
     };
 
     // 自动模式：生成完直接提交，不再等用户点
     if (autoGenOn() && !restoring) {
       var ab = w.querySelector('#btnGen');
-      submitJob(prompt, negative, autoCount(), ab).then(function () {
-        addStep('已自动提交出图', '', '<span style="color:var(--dim)">' + autoCount() + ' 张，完成后到图库看</span>');
-      }).catch(function () {});
+      var nAuto = autoCount();
+      (nAuto <= 1 ? submitJobGlobal(prompt, negative, 1, ab) : submitVariantsGlobal(prompt, negative, nAuto, ab))
+        .then(function () {
+          addStep('已自动提交出图', '', '<span style="color:var(--dim)">' + nAuto + ' 张（不同提示词），完成后到图库看</span>');
+        }).catch(function () {});
     }
     w.querySelector('#btnFill').onclick = function () {
       if (window.parent && window.parent !== window) {
