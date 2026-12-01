@@ -214,6 +214,19 @@
 
   /* ---------------- 专用打标模型（BooruNL 这类）：描述直接变 tag ---------------- */
 
+  /** 快速模式：配了打标模型时，镜头/负面不再调通用模型 */
+  function fastDetails() {
+    const c = (store.get('config', {}) || {}).llm || {};
+    if (c.fastDetails !== undefined) return !!c.fastDetails;
+    return !!taggerModel();
+  }
+
+  /** 严格候选约束：默认开，和桌面版同一套语义 */
+  function strictCandidates() {
+    const c = (store.get('config', {}) || {}).llm || {};
+    return c.strictCandidates === undefined ? true : !!c.strictCandidates;
+  }
+
   function taggerModel() {
     const c = (store.get('config', {}) || {}).llm || {};
     return String(c.taggerModel || '').trim();
@@ -238,11 +251,12 @@
       headers,
       body: JSON.stringify({
         model,
-        prompt: `### Input:\nTag this prompt: ${idea}\n### Tags:\n`,
-        max_tokens: 300,
+        // 与桌面版一致：维度提示能显著提高 tag 覆盖（实测 10 → 16-24）
+        prompt: `### Input:\nTag this prompt covering subject, hair, eyes, expression, clothing, pose, background, details: ${idea}\n### Tags:\n`,
+        max_tokens: 384,
         temperature: 0.05,
         top_p: 0.9,
-        repeat_penalty: 1.3,
+        repeat_penalty: 1.0,
         stream: false
       })
     });
@@ -399,7 +413,8 @@
       '规则：',
       '1. 必须从「候选」里原样复制 tag，这些是确认存在的。',
       '2. 描述里提到的优先选；描述没写的维度（如发色、眼睛、服装），按画面合理补上。',
-      '3. 只输出 tag 名，不要句子、不要解释、不要中文、不要编号。',
+      strictCandidates() ? '3. 只能从上面的候选里原样复制；候选里没有的概念宁可不写，不要自己拼英文词。' : '3. 只输出 tag 名，不要句子、不要解释、不要中文、不要编号。',
+      strictCandidates() ? '4. 数量宁少勿多：覆盖住画面就停，不要用近义词凑数。' : '',
       '只输出 JSON：{"tags":["tag1","tag2",...]}'
     ].filter(Boolean).join('\n');
     const user = `描述：${idea}\n\n候选（按维度，tag(中文)）：\n${list}`;
@@ -408,9 +423,12 @@
       // 只让模型吐核心 tag（12-16 个），max_tokens 给 400 足够，避免长输出超时
       const j = await llmJSON(system, user, Math.ceil(coreMax * 12) + 180);
       const allowed = new Set(cands.map((v) => v.n));
+      const strict = strictCandidates();
       const picked = asArray(j.tags).map(clean).filter(Boolean);
-      const fromCands = picked.filter((t) => allowed.has(t));
-      const extra = await validateTags(picked.filter((t) => !allowed.has(t)), vocabSet());
+      const normalizedPicked = picked.map((t) => (TAGMETA.aliases ? TAGMETA.aliases[t.replace(/\s+/g, '_')] : t) || t).filter(Boolean);
+      const fromCands = normalizedPicked.filter((t) => allowed.has(t));
+      const extra = strict ? [] : await validateTags(normalizedPicked.filter((t) => !allowed.has(t)), vocabSet());
+      const outOfCands = strict ? normalizedPicked.filter((t) => !allowed.has(t)) : [];
       let tags = [...new Set([...fromCands, ...extra])];
       // 先过滤冲突再补，补进来的可能又冲突，最后再过滤一次
       tags = dropConflicts(tags);
@@ -419,7 +437,14 @@
       tags = dropConflicts(tags).slice(0, m.max);
       if (tags.length) {
         return {
-          data: { tags, candidates: brief, source: 'vocab', mode, added: extra.length, filled: tags.length - beforeFill },
+          data: {
+          tags, candidates: brief, source: 'vocab', mode, added: extra.length,
+          filled: tags.length - beforeFill,
+          dropped: picked.length - tags.length,
+          outOfCandidates: outOfCands.length,
+          outOfCandidatesSample: outOfCands.slice(0, 8),
+          strict
+        },
           via: 'model'
         };
       }
@@ -436,6 +461,18 @@
   /* ---------------- 步骤 3：镜头 / 光线 / 构图 ---------------- */
 
   async function stepFillDetails(tags, idea, mode = 'strict') {
+    if (fastDetails()) {
+      const seed = [...String(idea || '')].reduce((n, ch) => (n * 31 + ch.charCodeAt(0)) % 100000, 7);
+      const pick = (pool, off) => pool[(seed + off) % pool.length];
+      return {
+        data: {
+          camera: pick(CAMERA, 0),
+          lighting: mode === 'strict' ? pick(['soft lighting', 'studio lighting'], 1) : pick(LIGHTING, 1),
+          composition: pick(COMPOSITION, 2)
+        },
+        via: 'rule'
+      };
+    }
     const system = [
       '你是摄影指导，只做一件事：从给定选项里各选一个。',
       `镜头可选：${CAMERA.join(' / ')}`,
@@ -470,6 +507,9 @@
   async function stepNegatives(tags, idea, mode, model) {
     const mdl = normalizeModel(model);
     const base = String(negativeOf(mdl, 'heavy') || '').split(',').map((s) => s.trim()).filter(Boolean);
+    if (fastDetails()) {
+      return { data: { negative: base, model: mdl, base }, via: 'preset' };
+    }
     const system = [
       '你是质检员，只做一件事：从词池里挑出这个画面最该排除的。',
       `词池：${NEGATIVE_POOL.join(', ')}`,

@@ -137,6 +137,8 @@ node build-exe.js
 - **Danbooru 别名 / 蕴含**：`scripts/fetch-danbooru-meta.js` 从官方 `tag_aliases` / `tag_implications` 拉取，裁成 `data/vocab/tagmeta.json`（当前 11,150 条别名 / 10,949 条蕴含，797 KB）。别名把 `longhair` 这类写法映射回 `long_hair`；蕴含把 `kimono → japanese_clothes`、`bamboo_forest → bamboo` 这类「画到就该带」的词补齐，只在 token 有余量时补，并遵守成人词开关。
 - **NSFW 分级 tag**：NSFW 模式会自动补 `nsfw`，对应 NovelAI V5 指南里「按画面内容显式标分级」的做法。
 - **结构化输出**：本地端点若是 Ollama（11434 端口）会自动带 `response_format: json_schema`，减少「模型不吐 JSON」的失败；也可以用配置项 `llm.structured` 强制开关（LM Studio 这类对 schema 支持不稳的端点建议关）。
+- **严格候选约束（默认开）**：抽主体时模型只能从候选里原样复制，候选外的词（girl、clothes 这类散文词）直接丢弃并通过 `outOfCandidates` 回报；要放宽可设 `llm.strictCandidates = false`。
+- **快速模式（配打标模型时默认开）**：镜头/光线/构图与负面词不再调通用模型，改由程序按描述稳定挑选 + 官方 heavy 负面词，一次出图能省 10 秒以上；可用 `llm.fastDetails` 强制开关。
 - **被丢弃的 tag 会回报**：抽主体接口返回 `dropped` / `droppedTags`，模型给出但词库里没有的词不再静默消失。
 
 ## 测试与检查

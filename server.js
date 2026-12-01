@@ -1198,6 +1198,9 @@ function configView() {
       temperature: cfg.llm.temperature,
       hasKey: !!cfg.llm.apiKey,
       keyHint: (LLM_PRESETS.find((p) => p.id === cfg.llm.preset) || {}).keyHint || '按接口要求填',
+      taggerModel: cfg.llm.taggerModel || '',
+      strictCandidates: cfg.llm.strictCandidates === undefined ? true : !!cfg.llm.strictCandidates,
+      fastDetails: cfg.llm.fastDetails === undefined ? !!cfg.llm.taggerModel : !!cfg.llm.fastDetails,
       extraBody: cfg.llm.extraBody ? JSON.stringify(cfg.llm.extraBody) : ''
     }
   };
@@ -1306,6 +1309,12 @@ app.post('/api/config', (req, res) => {
     if (typeof llm.preset === 'string' && LLM_PRESETS.some((p) => p.id === llm.preset)) cfg.llm.preset = llm.preset;
     if (typeof llm.baseUrl === 'string') cfg.llm.baseUrl = llm.baseUrl.trim();
     if (typeof llm.model === 'string') cfg.llm.model = llm.model.trim();
+    // 打标模型（可选）：填了就只让它在「抽主体」那步出 tag
+    if (typeof llm.taggerModel === 'string') cfg.llm.taggerModel = llm.taggerModel.trim();
+    // 严格候选约束：默认开，模型只能从候选里挑词
+    if (typeof llm.strictCandidates === 'boolean') cfg.llm.strictCandidates = llm.strictCandidates;
+    // 快速模式：镜头/负面跳过模型调用（默认在配了打标模型时开启）
+    if (typeof llm.fastDetails === 'boolean') cfg.llm.fastDetails = llm.fastDetails;
     if (typeof llm.apiKey === 'string' && llm.apiKey.trim()) cfg.llm.apiKey = llm.apiKey.trim();
     if (llm.clearApiKey) cfg.llm.apiKey = '';
     if (llm.temperature != null) {

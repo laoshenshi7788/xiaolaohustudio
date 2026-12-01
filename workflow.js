@@ -110,6 +110,19 @@ module.exports = function registerWorkflow(app, ctx) {
     return VOCAB_SET;
   }
 
+  /** 快速模式：配了打标模型时，镜头/光线/构图和负面词就不要再调通用模型了（占 10s+ 且收益很小） */
+  function fastDetails() {
+    const v = cfg.llm && cfg.llm.fastDetails;
+    if (v !== undefined) return !!v;
+    return !!taggerModel();
+  }
+
+  /** 严格候选约束：默认开。开了之后模型只能从候选里挑词，候选外的写法一律丢弃并回报 */
+  function strictCandidates() {
+    const v = cfg.llm && cfg.llm.strictCandidates;
+    return v === undefined ? true : !!v;
+  }
+
   /** 检索交给共享内核，桌面端只负责同步读词库；adultOnly = NSFW 模式，只放成人词 */
   function retrieve(idea, limit, adult, adultOnly) {
     return retrieveTags(idea, loadVocab(), limit, { adult: !!adult, adultOnly: !!adultOnly });
@@ -343,11 +356,12 @@ module.exports = function registerWorkflow(app, ctx) {
     if (cfg.llm && cfg.llm.apiKey) headers.Authorization = `Bearer ${cfg.llm.apiKey}`;
     const body = {
       model,
-      prompt: `### Input:\nTag this prompt: ${idea}\n### Tags:\n`,
-      max_tokens: 300,
+      // 实测（BooruNL-0.8B）：给维度提示能让 tag 数从 10 涨到 16-24，中文描述尤其明显
+      prompt: `### Input:\nTag this prompt covering subject, hair, eyes, expression, clothing, pose, background, details: ${idea}\n### Tags:\n`,
+      max_tokens: 384,
       temperature: 0.05,
       top_p: 0.9,
-      repeat_penalty: 1.3,
+      repeat_penalty: 1.0,
       stream: false
     };
     const r = await doFetch(url, {
@@ -379,6 +393,8 @@ module.exports = function registerWorkflow(app, ctx) {
       return { data: { tags: ['best quality', 'highly detailed'], candidates: [], source: 'empty', mode }, via: 'fallback' };
     }
 
+    const brief = cands.slice(0, 32).map((v) => ({ n: v.n, t: v.t }));
+
     // 配了打标模型就走它：描述直接变 tag 列表，程序只做词库校验和维度补齐
     if (taggerModel()) {
       try {
@@ -387,32 +403,44 @@ module.exports = function registerWorkflow(app, ctx) {
           const allowed = new Set(cands.map((v) => v.n));
           const vocabOk = new Set(loadVocab().map((v) => v.n));
           const adultSet = adultNames();
+          const aliasMap = tagMeta().aliases;
+          const strict = strictCandidates();
           const droppedTags = [];
-          let tags = tagged.filter((t) => {
-            const keep = allowed.has(t) || vocabOk.has(t);
-            if (!keep) {
-              // 打标模型给出但词库里没有的词：记下来告诉用户，别静默丢
-              if (droppedTags.length < 10) droppedTags.push(t);
-              return false;
-            }
-            if (adultSet.has(t) && !adult) {
-              if (droppedTags.length < 10) droppedTags.push(t);
-              return false;
-            }
-            return true;
-          });
+          const outOfCands = [];
+          // 别名先归一，再按严格/宽松两种口径过滤
+          let tags = tagged
+            .map((t) => aliasMap[t] || t)
+            .filter((t) => {
+              if (adultSet.has(t) && !adult) return false;
+              if (strict) {
+                if (!allowed.has(t)) {
+                  if (outOfCands.length < 10) outOfCands.push(t);
+                  return false;
+                }
+                return true;
+              }
+              const keep = allowed.has(t) || vocabOk.has(t);
+              if (!keep && droppedTags.length < 10) droppedTags.push(t);
+              return keep;
+            });
           tags = dropConflicts(tags);
           tags = fillByDimension(tags, cands, m);
           tags = dropConflicts(tags).slice(0, m.max);
           if (tags.length) {
             return {
-              data: { tags, candidates: brief, source: 'tagger', mode, tagged: tagged.length, filled: tags.length, dropped: droppedTags.length, droppedTags },
+              data: {
+                tags, candidates: brief, source: 'tagger', mode, tagged: tagged.length,
+                filled: tags.length, strict,
+                dropped: droppedTags.length, droppedTags,
+                outOfCandidates: outOfCands.length, outOfCandidatesSample: outOfCands.slice(0, 8)
+              },
               via: 'model'
             };
           }
         }
       } catch (e) {
-        // 打标模型挂了就退回原来的 chat 挑选路径
+        // 打标模型挂了就退回原来的 chat 挑选路径（排查时设 NAI_WF_DEBUG=1 看原因）
+        if (process.env.NAI_WF_DEBUG) console.error('[tagger] 失败：', e && e.message);
       }
     }
 
@@ -436,18 +464,23 @@ module.exports = function registerWorkflow(app, ctx) {
       '规则：',
       '1. 必须从「候选」里原样复制 tag，这些是确认存在的。',
       '2. 描述里提到的优先选；描述没写的维度（如发色、眼睛、服装），按画面合理补上。',
-      '3. 只输出 tag 名，不要句子、不要解释、不要中文、不要编号。',
+      strictCandidates() ? '3. 只能从上面的候选里原样复制；候选里没有的概念宁可不写，不要自己拼英文词。' : '3. 只输出 tag 名，不要句子、不要解释、不要中文、不要编号。',
+      strictCandidates() ? '4. 数量宁少勿多：覆盖住画面就停，不要用近义词凑数。' : '',
       '只输出 JSON：{"tags":["tag1","tag2",...]}'
     ].filter(Boolean).join('\n');
     const user = `描述：${idea}\n\n候选（按维度，tag(中文)）：\n${list}`;
-    const brief = cands.slice(0, 32).map((v) => ({ n: v.n, t: v.t }));
 
     try {
       const j = await llmJSON(system, user, Math.ceil(coreMax * 12) + 180);
       const allowed = new Set(cands.map((v) => v.n));
+      const aliasMap = tagMeta().aliases;
+      const strict = strictCandidates();
       const picked = asArray(j.tags).map(clean).filter(Boolean);
-      const fromCands = picked.filter((t) => allowed.has(t));
-      const extra = validateTags(picked.filter((t) => !allowed.has(t)), vocabSet());
+      // 先过别名：longhair → long_hair，再判断在不在候选里
+      const normalizedPicked = picked.map((t) => aliasMap[t.replace(/\s+/g, '_')] || t).filter(Boolean);
+      const fromCands = normalizedPicked.filter((t) => allowed.has(t));
+      const extra = strict ? [] : validateTags(normalizedPicked.filter((t) => !allowed.has(t)), vocabSet());
+      const outOfCands = strict ? normalizedPicked.filter((t) => !allowed.has(t)) : [];
       let tags = [...new Set([...fromCands, ...extra])];
       // 先过滤冲突再补，补进来的可能又冲突，最后再过滤一次
       tags = dropConflicts(tags);
@@ -456,7 +489,14 @@ module.exports = function registerWorkflow(app, ctx) {
       tags = dropConflicts(tags).slice(0, m.max);
       if (tags.length) {
         return {
-          data: { tags, candidates: brief, source: 'vocab', mode, added: extra.length, filled: tags.length - beforeFill, dropped: picked.length - tags.length },
+          data: {
+            tags, candidates: brief, source: 'vocab', mode, added: extra.length,
+            filled: tags.length - beforeFill,
+            dropped: Math.max(0, normalizedPicked.length - (fromCands.length + extra.length)),
+            outOfCandidates: outOfCands.length,
+            outOfCandidatesSample: outOfCands.slice(0, 8),
+            strict
+          },
           via: 'model'
         };
       }
@@ -474,6 +514,19 @@ module.exports = function registerWorkflow(app, ctx) {
   /* ---------------- 步骤 3：镜头 / 光线 / 构图 ---------------- */
 
   async function stepFillDetails(tags, idea, mode = 'strict') {
+    // 快速模式：按描述稳定地挑一组镜头/光线/构图，不调模型
+    if (fastDetails()) {
+      const seed = [...String(idea || '')].reduce((n, ch) => (n * 31 + ch.charCodeAt(0)) % 100000, 7);
+      const pick = (pool, off) => pool[(seed + off) % pool.length];
+      return {
+        data: {
+          camera: pick(CAMERA, 0),
+          lighting: mode === 'strict' ? pick(['soft lighting', 'studio lighting'], 1) : pick(LIGHTING, 1),
+          composition: pick(COMPOSITION, 2)
+        },
+        via: 'rule'
+      };
+    }
     const system = [
       '你是摄影指导，只做一件事：从给定选项里各选一个。',
       `镜头可选：${CAMERA.join(' / ')}`,
@@ -508,6 +561,11 @@ module.exports = function registerWorkflow(app, ctx) {
   async function stepNegatives(tags, idea, mode, model) {
     // 基础负面词用官方按模型调好的那一套（比通用池靠谱），再让模型从补充池里挑场景相关的几条
     const mdl = normalizeModel(model);
+    if (fastDetails()) {
+      // 快速模式：直接用官方 heavy 负面词，不再为挑 3-6 个词付一次模型往返
+      const baseFast = String(negativeOf(mdl, 'heavy') || '').split(',').map((x) => x.trim()).filter(Boolean);
+      return { data: { negative: baseFast, model: mdl, base: baseFast }, via: 'preset' };
+    }
     const base = String(negativeOf(mdl, 'heavy') || '')
       .split(',')
       .map((s) => s.trim())
