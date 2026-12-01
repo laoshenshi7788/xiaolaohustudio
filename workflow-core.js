@@ -862,7 +862,7 @@ function assemble(o) {
     else if (!adultOn) cands = cands.filter((v) => !(v && v.adult));
     const shortOfTags = () =>
       estimateTokens(tags.join(', ')) < tagTarget || tags.length < NAI_LEARNED.tags.typical - 15;
-    if (!cands.length && shortOfTags() && typeof opt.retrieve === 'function') {
+    if (!opt.noFill && !cands.length && shortOfTags() && typeof opt.retrieve === 'function') {
       try {
         const need = Math.max(mode.limit, Math.ceil(tagTarget / 2) + 60, 180);
         cands = opt.retrieve(opt.idea, Math.min(700, need), adultOn, adultOnly) || [];
@@ -877,7 +877,7 @@ function assemble(o) {
       }
     }
     if (cands.length) {
-      tags = fitTagsToTokens(tags, tagTarget, tagMax, cands, mode, tMax >= 180 ? NAI_LEARNED.tags.plainTypical : 0);
+      if (!opt.noFill) tags = fitTagsToTokens(tags, tagTarget, tagMax, cands, mode, tMax >= 180 ? NAI_LEARNED.tags.plainTypical : 0);
     }
     // 超上限时也要裁（即使没拉到候选）
     if (estimateTokens(tags.join(', ')) > tagMax) {

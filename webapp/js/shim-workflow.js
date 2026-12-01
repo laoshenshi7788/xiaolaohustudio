@@ -441,7 +441,7 @@
       const valid = tags.filter(function (t) { return vocabSet.has(t); });
       const cleaned = sanitizeTags(dropConflicts(valid.length ? valid : tags));
       if (!cleaned.length) return null;
-      return { tags: cleaned, via: 'model-author' };
+      return { data: { tags: cleaned, source: 'author' }, via: 'model-author' };
     } catch (e) { return null; }
   }
 

@@ -676,6 +676,7 @@
         (r1.why ? ' · ' + esc(r1.why) : '') + '</span>');
 
       var rAuth = await callStep({ step: 'author', idea: text, mode: mode, variant: runVariant });
+      var usedAuthor = !!(rAuth && rAuth.tags && rAuth.tags.length);
       var r2;
       if (rAuth && rAuth.tags && rAuth.tags.length) {
         r2 = { tags: rAuth.tags, via: 'model', candidates: [], source: 'author' };
@@ -704,6 +705,7 @@
         negative: r4.negative,
         model: MODEL,
         tier: currentTier(),
+        noFill: usedAuthor,
         variant: runVariant
       });
       typing.remove();
