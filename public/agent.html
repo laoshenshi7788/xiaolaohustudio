@@ -278,6 +278,14 @@
   var $ = function (s) { return document.querySelector(s); };
   var list = $('#list');
   var AGENT_STATE_KEY = 'xls_agent_state';
+  var AGENT_HISTORY_KEY = 'xls_agent_history';
+  var history = [];
+
+  function pushHistory(item) {
+    history.push(item);
+    if (history.length > 60) history = history.slice(-60);
+    try { localStorage.setItem(AGENT_HISTORY_KEY, JSON.stringify(history)); } catch (e) {}
+  }
 
   /** 记住模式 / 输入草稿 / 上次结果，切页面回来不用重来 */
   function readAgentState() {
@@ -311,7 +319,8 @@
     });
   }
 
-  function addUser(text) {
+  function addUser(text, fromRestore) {
+    if (!fromRestore) pushHistory({ t: 'user', text: text });
     var w = document.createElement('div');
     w.className = 'msg user';
     var b = document.createElement('div');
@@ -322,7 +331,8 @@
     scroll();
   }
 
-  function addStep(title, via, bodyHtml) {
+  function addStep(title, via, bodyHtml, fromRestore) {
+    if (!fromRestore) pushHistory({ t: 'step', title: title, via: via || '', body: bodyHtml || '' });
     var w = document.createElement('div');
     w.className = 'msg bot';
     var b = document.createElement('div');
@@ -384,6 +394,7 @@
   }
 
   function renderResult(prompt, negative, recipeName, restoring) {
+    if (!restoring) pushHistory({ t: 'result', prompt: prompt, negative: negative || '', recipe: recipeName || '' });
     var w = document.createElement('div');
     w.className = 'msg bot';
     w.innerHTML =
@@ -547,21 +558,32 @@
   restoreAgentState();
   function restoreAgentState() {
     var st = readAgentState();
-    // 模式
     if (st.mode) {
       var mb = document.querySelector('.mbtn[data-mode="' + st.mode + '"]');
       if (mb) { mode = st.mode; document.querySelectorAll('.mbtn').forEach(function (x) { x.classList.toggle('on', x === mb); }); }
     }
-    // 输入草稿
     if (st.draft) $('#ta').value = st.draft;
-    // 上次结果：直接重画一张结果卡片，按钮照常可用
-    if (st.last && st.last.prompt) {
-      addStep('上次结果', '', '<span style="color:var(--dim)">' + new Date(st.last.at || Date.now()).toLocaleString() + ' · ' + (st.last.recipe || '') + '</span>');
+    // 回放上次对话：用户消息 / 步骤 / 结果卡片，按原顺序重画，且不触发自动提交
+    var saved = [];
+    try { saved = JSON.parse(localStorage.getItem(AGENT_HISTORY_KEY) || '[]') || []; } catch (e) { saved = []; }
+    history = [];
+    if (saved.length) {
+      saved.forEach(function (it) {
+        if (!it) return;
+        if (it.t === 'user') addUser(it.text, true);
+        else if (it.t === 'step') addStep(it.title || '', it.via || '', it.body || '', true);
+        else if (it.t === 'result') renderResult(it.prompt, it.negative, it.recipe, true);
+        history.push(it);
+      });
+    } else if (st.last && st.last.prompt) {
+      addStep('上次结果', '', '<span style="color:var(--dim)">' + (st.last.recipe || '') + '</span>', true);
       renderResult(st.last.prompt, st.last.negative || '', st.last.recipe || '', true);
     }
   }
 
   $('#btnClear').addEventListener('click', function () {
+    history = [];
+    try { localStorage.removeItem(AGENT_HISTORY_KEY); } catch (e) {}
     list.innerHTML = '';
     renderEmpty();
     ta.focus();
