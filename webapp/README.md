@@ -18,7 +18,8 @@
 | 数据 | 来源 | 位置 |
 | --- | --- | --- |
 | danbooru 标签（49,856 条，3.2MB） | 桌面版词库导出 | `data/vocab/danbooru.json`，首次访问 fetch + JSON.parse（本机实测约 50–300ms），随后常驻内存缓存 |
-| 分类树 | 桌面版词库导出 | `data/vocab/tree.json` |
+| 分类树 | 桌面版词库导出 | `data/vocab/tree.json`（11 个大类，含「成人 → 成人向」） |
+| 成人词名单 | `scripts/build-adult-vocab.js` 生成 | `data/vocab/adult.json`（允许 1,634 / 排除 99），工作流 adult 开关读它 |
 | 提示词模板 | 桌面版词库导出 | `data/vocab/templates.json` |
 | 内置画师 CATALOG / 风格分组 | nai-studio/artists.js | `js/lib-bundle.js`（`window.__libs.artists`） |
 | 成品配方 RECIPES / 分类 | nai-studio/recipes.js | `js/lib-bundle.js`（`window.__libs.recipes`） |
